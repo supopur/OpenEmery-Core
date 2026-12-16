@@ -1,0 +1,5 @@
+# Copies made by tests/run.sh
+tests/testmod/Scripts/Game/Command/OECore/
+tests/testmod/Strings/
+__pycache__/
+.DS_Store
