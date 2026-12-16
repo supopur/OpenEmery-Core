@@ -19,6 +19,13 @@ public:
     static float SpawnRadius() { return 500.0f; }
     // How far OECoreUnstuck looks for free room.
     static float UnstuckRadius() { return 2000.0f; }
+    // How far OECoreEquip searches for a vehicle when self-targeted.
+    static float EquipSearchRadius() { return 2500.0f; }
+    // Maximum distance to the vehicle when taking equipment.
+    static float EquipReachRadius() { return 200.0f; }
+    // Valid water distance range for opening the portable pump.
+    static float PumpWaterMinDist() { return 100.0f; }
+    static float PumpWaterMaxDist() { return 400.0f; }
 };
 // <<< OECore helper: config/OECoreConfig
 // >>> OECore helper: util/OECoreLog

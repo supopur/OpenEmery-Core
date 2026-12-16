@@ -1,0 +1,504 @@
+// OECore crew/OECoreEquipUse (do not edit)
+// SPDX-License-Identifier: MIT-0
+//
+// Equipment use commands: standpipe, divider, extinguisher, oil absorbent, and
+// broom. Uses OEData, OETags, and OECoreEquip instead of UserData and marker
+// commands.
+
+// >>> OECore helper: config/OECoreConfig
+// OECore settings (MIT-0). Edit config/OECoreConfig.script, not this copy.
+class OECoreConfig
+{
+public:
+    // Debug messages in the log. Global "core.debug"; the command OECoreDebug toggles it.
+    static bool DebugEnabled() { return false; }
+    // Day lasts from DayStartHour up to, not including, DayEndHour (game clock).
+    // Global "core.day.start" and "core.day.end".
+    static int DayStartHour() { return 8; }
+    static int DayEndHour() { return 18; }
+    // How far from the wished position a spawned object may be placed.
+    static float SpawnRadius() { return 500.0f; }
+    // How far OECoreUnstuck looks for free room.
+    static float UnstuckRadius() { return 2000.0f; }
+    // How far OECoreEquip searches for a vehicle when self-targeted.
+    static float EquipSearchRadius() { return 2500.0f; }
+    // Maximum distance to the vehicle when taking equipment.
+    static float EquipReachRadius() { return 200.0f; }
+    // Valid water distance range for opening the portable pump.
+    static float PumpWaterMinDist() { return 100.0f; }
+    static float PumpWaterMaxDist() { return 400.0f; }
+};
+// <<< OECore helper: config/OECoreConfig
+// >>> OECore helper: util/OECoreLog
+// requires: config/OECoreConfig
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Every line starts with "OECore", the level and a tag, so it is easy to find in
+// the log. Build longer texts with snprintf first.
+class OECoreLog
+{
+public:
+    static bool IsDebug() { return OEData::GetGlobalBool("core.debug", OECoreConfig::DebugEnabled()); }
+    static void SetDebug(bool on) { OEData::SetGlobalBool("core.debug", on); }
+
+    static void Error(const char* tag, const char* text) { System::Log("OECore ERROR [%s] %s", tag, text); }
+    static void Warn(const char* tag, const char* text) { System::Log("OECore WARN [%s] %s", tag, text); }
+    static void Info(const char* tag, const char* text) { System::Log("OECore INFO [%s] %s", tag, text); }
+    static void Debug(const char* tag, const char* text)
+    {
+        if (IsDebug()) System::Log("OECore DEBUG [%s] %s", tag, text);
+    }
+
+    // True the first time this key is asked for in a game. It writes, so never
+    // call it in CheckPossible or CheckTarget. Use fixed keys, not ever new ones.
+    static bool First(const char* key)
+    {
+        char full[128];
+        snprintf(full, 128, "core.internal.once.%s", key);
+        if (OEData::GetGlobalBool(full, false)) return false;
+        OEData::SetGlobalBool(full, true);
+        return true;
+    }
+};
+// <<< OECore helper: util/OECoreLog
+// >>> OECore helper: util/OECoreText
+// requires: util/OECoreLog
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Player text comes from the string tables, never from the code. Texts longer
+// than the buffer are cut.
+class OECoreText
+{
+public:
+    // The string `key`, or the key itself when no table has it. False then.
+    static bool Get(const char* key, char* out, int size)
+    {
+        if (Game::GetGameString(key, out, size)) return true;
+        OECoreLog::Debug("text", key);
+        return false;
+    }
+
+    // The string `key` with {1}, {2} and {3} replaced by a, b and c.
+    static void Format(const char* key, char* out, int size, const char* a = "", const char* b = "",
+                       const char* c = "")
+    {
+        if (size <= 0) return;
+        char text[512];
+        Get(key, text, 512);
+        int n = 0;
+        for (int i = 0; text[i] != 0 && n < size - 1; i++) {
+            if (text[i] == '{' && text[i + 1] >= '1' && text[i + 1] <= '3' && text[i + 2] == '}') {
+                const char* arg = a;
+                if (text[i + 1] == '2') arg = b;
+                if (text[i + 1] == '3') arg = c;
+                for (int j = 0; arg[j] != 0 && n < size - 1; j++) out[n++] = arg[j];
+                i += 2;
+            } else {
+                out[n++] = text[i];
+            }
+        }
+        out[n] = 0;
+    }
+
+    // A ticker line for the owner of `about`; nobody sees it without one.
+    static void Ticker(GameObject* about, const char* key)
+    {
+        char text[512];
+        Get(key, text, 512);
+        ScriptInterface::ShowMessageTickerTextForSinglePlayer(about, text, 1.0f, 1.0f, 1.0f);
+    }
+
+    // The same with arguments (see Format).
+    static void TickerFormat(GameObject* about, const char* key, const char* a, const char* b = "",
+                             const char* c = "")
+    {
+        char text[512];
+        Format(key, text, 512, a, b, c);
+        ScriptInterface::ShowMessageTickerTextForSinglePlayer(about, text, 1.0f, 1.0f, 1.0f);
+    }
+
+    // A ticker line for every player.
+    static void TickerForAll(const char* key)
+    {
+        char text[512];
+        Get(key, text, 512);
+        ScriptInterface::ShowMessageTickerTextForAll(text, 1.0f, 1.0f, 1.0f);
+    }
+};
+// <<< OECore helper: util/OECoreText
+// >>> OECore helper: util/OECoreCheck
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Conditions many commands ask. All of them only read, so they are safe in
+// CheckPossible and CheckTarget.
+class OECoreCheck
+{
+public:
+    // The player clicked the unit that was given the order.
+    static bool IsSelf(GameObject* caller, Actor* target)
+    {
+        if (caller == NULL || target == NULL || !target->IsValid()) return false;
+        return caller->GetID() == target->GetID();
+    }
+
+    // A person who is alive, not injured and not arrested.
+    static bool CanAct(GameObject* unit)
+    {
+        if (unit == NULL || !unit->IsValid()) return false;
+        Person p(unit);
+        if (!p.IsValid()) return false;
+        return !p.IsInjured() && !p.IsDead() && !p.IsArrested();
+    }
+
+    // Able to act and free for a new task: carries nothing, is not linked to
+    // anyone, escorts nobody, and is not inside a house or vehicle.
+    static bool HandsFree(GameObject* unit)
+    {
+        if (!CanAct(unit)) return false;
+        Person p(unit);
+        if (p.IsCarryingAnything() || p.IsLinkedWithPerson()) return false;
+        if (p.GetArrestedID() != -1) return false;
+        return p.GetEnteredHouseID() == -1 && p.GetEnteredCarID() == -1;
+    }
+};
+// <<< OECore helper: util/OECoreCheck
+// >>> OECore helper: util/OECorePlayer
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Players are numbered from 1; the host, and the single player, is 1.
+class OECorePlayer
+{
+public:
+    // Who gave the order (PushActions) or is looking (CheckPossible,
+    // CheckTarget). In code that runs later nobody asked, and it is the host.
+    static int Issuer() { return OEData::GetLocalPlayer(); }
+
+    // Who owns the object; 0 for nobody.
+    static int Owner(GameObject* obj)
+    {
+        if (obj == NULL || !obj->IsValid()) return 0;
+        return obj->GetPlayerMP();
+    }
+
+    // Call in PushActions, so that queued commands can still ask who ordered.
+    static void RememberIssuer(GameObject* unit) { OEData::SetInt(unit, "core.issuer", Issuer()); }
+    static int RememberedIssuer(GameObject* unit) { return OEData::GetInt(unit, "core.issuer", 1); }
+};
+// <<< OECore helper: util/OECorePlayer
+// >>> OECore helper: crew/OECoreEquip
+// requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck, util/OECorePlayer
+// OECore (MIT-0). Do not edit this copy; see core/crew.
+// Per-person carried equipment state, per-player menu tabs, and vehicle stock
+// backed by OEData, OETags, and OEQuery. Replaces FOXEquipBlock, FOXHabe*,
+// UserData vehicle-ID links, and global tab variables.
+class OECoreEquip
+{
+public:
+    static bool Has(GameObject* person, const char* item = NULL)
+    {
+        if (person == NULL || !person->IsValid()) return false;
+        if (!OEData::Has(person, "core.equip.item")) return false;
+        if (item == NULL || item[0] == 0) return true;
+        return StrCompare(OEData::GetString(person, "core.equip.item", ""), item) == 0;
+    }
+
+    static const char* Carried(GameObject* person)
+    {
+        if (person == NULL || !person->IsValid()) return "";
+        return OEData::GetString(person, "core.equip.item", "");
+    }
+
+    static GameObject* Source(GameObject* person)
+    {
+        if (person == NULL || !person->IsValid()) return NULL;
+        return OEData::GetObject(person, "core.equip.source");
+    }
+
+    static bool IsBusy(GameObject* person)
+    {
+        if (person == NULL || !person->IsValid()) return false;
+        return OEData::GetBool(person, "core.equip.busy", false);
+    }
+
+    static void SetBusy(GameObject* person, bool busy)
+    {
+        if (person == NULL || !person->IsValid()) return;
+        if (busy) OEData::SetBool(person, "core.equip.busy", true);
+        else OEData::Remove(person, "core.equip.busy");
+    }
+
+    // Records `item` and optional `source` vehicle on `person`.
+    static void Give(GameObject* person, const char* item, GameObject* source = NULL)
+    {
+        if (person == NULL || !person->IsValid() || item == NULL || item[0] == 0) return;
+        OEData::SetString(person, "core.equip.item", item);
+        if (source != NULL && source->IsValid()) OEData::SetObject(person, "core.equip.source", source);
+        else OEData::Remove(person, "core.equip.source");
+        OETags::Add(person, "core.equip");
+    }
+
+    static void Take(GameObject* person)
+    {
+        if (person == NULL || !person->IsValid()) return;
+        OEData::Remove(person, "core.equip.item");
+        OEData::Remove(person, "core.equip.source");
+        OEData::Remove(person, "core.equip.busy");
+        OETags::Remove(person, "core.equip");
+    }
+
+    // Safe in CheckPossible/CheckTarget: reads only.
+    static bool CanTake(GameObject* person)
+    {
+        if (!OECoreCheck::HandsFree(person)) return false;
+        if (IsBusy(person) || Has(person)) return false;
+        Person p(person);
+        if (!p.IsValid()) return false;
+        if (p.GetEquipment() != EQUIP_NONE) return false;
+        return !p.IsInDLKBasket();
+    }
+
+    // Per-player equipment menu tab (0 = closed, 1..3 = open tab).
+    static int Tab(int player) { return OEData::GetPlayerInt(player, "core.equip.tab", 0); }
+
+    static void SetTab(int player, int tab, GameObject* owner = NULL)
+    {
+        OEData::SetPlayerInt(player, "core.equip.tab", tab);
+        if (tab > 0 && owner != NULL && owner->IsValid()) {
+            OEData::SetPlayerObject(player, "core.equip.owner", owner);
+        } else {
+            OEData::RemovePlayerKey(player, "core.equip.owner");
+        }
+    }
+
+    static bool TabVisible(GameObject* caller, int tab)
+    {
+        if (!CanTake(caller)) return false;
+        int player = OECorePlayer::Issuer();
+        int active = Tab(player);
+        if (active == 0) return false;
+        GameObject* owner = OEData::GetPlayerObject(player, "core.equip.owner");
+        if (owner == NULL || !owner->IsValid() || !owner->IsSelected()) {
+            return false;
+        }
+        return active == tab;
+    }
+
+    // Finds the nearest vehicle carrying `itemTag` within EquipSearchRadius.
+    static GameObject* FindNearestSource(GameObject* person, const char* itemTag)
+    {
+        if (person == NULL || !person->IsValid()) return NULL;
+        return OEQuery::Nearest(person->GetPosition(), OECoreConfig::EquipSearchRadius(),
+                                OEQuery::VEHICLES, itemTag, NULL, -1);
+    }
+
+    static int Stock(GameObject* vehicle, const char* item)
+    {
+        if (vehicle == NULL || !vehicle->IsValid() || item == NULL || item[0] == 0) return 0;
+        char key[128];
+        snprintf(key, 128, "core.equip.stock.%s", item);
+        return OEData::GetInt(vehicle, key, 0);
+    }
+
+    static void SetStock(GameObject* vehicle, const char* item, int count)
+    {
+        if (vehicle == NULL || !vehicle->IsValid() || item == NULL || item[0] == 0) return;
+        char key[128];
+        snprintf(key, 128, "core.equip.stock.%s", item);
+        OEData::SetInt(vehicle, key, count);
+    }
+
+    static bool TakeStock(GameObject* vehicle, const char* item)
+    {
+        int n = Stock(vehicle, item);
+        if (n <= 0) return false;
+        SetStock(vehicle, item, n - 1);
+        return true;
+    }
+
+    static void ReturnStock(GameObject* vehicle, const char* item, int maxCount)
+    {
+        int n = Stock(vehicle, item);
+        if (n < maxCount) SetStock(vehicle, item, n + 1);
+    }
+};
+// <<< OECore helper: crew/OECoreEquip
+
+object OECoreUseStandpipe : CommandScript
+{
+    OECoreUseStandpipe()
+    {
+        SetIcon("sendto");
+        SetCursor("install");
+        SetGroupID(42029);
+        SetGroupLeader(true);
+        SetPossibleCallers(ACTOR_PERSON);
+        SetValidTargets(ACTOR_OBJECT);
+    }
+
+    bool CheckPossible(GameObject* Caller) { return OECoreEquip::Has(Caller, "standpipe"); }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (Target == NULL || !Target->IsValid() || Target->GetType() != ACTOR_OBJECT) return false;
+        GameObject obj(Target);
+        if (!obj.IsHydrant() || obj.IsHydrantInUse()) return false;
+        return !OEData::GetBool(&obj, "core.equip.hydrant_busy", false);
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        Person p(Caller);
+        GameObject hydrant(Target);
+        if (!p.IsValid() || !hydrant.IsValid()) return;
+
+        p.PushActionMove(ACTION_NEWLIST, &hydrant, TARGET_HYDRANT);
+        p.PushActionTurnTo(ACTION_APPEND, &hydrant);
+        // TODO(E5): play "putobj03" (1.4 s) on OETimer before spawning standpipe and freeing hands.
+        OEData::SetBool(&hydrant, "core.equip.hydrant_busy", true);
+        OEData::SetObject(&hydrant, "core.equip.source", OECoreEquip::Source(Caller));
+        OECoreEquip::Take(Caller);
+    }
+};
+
+object OECoreUseDivider : CommandScript
+{
+    OECoreUseDivider()
+    {
+        SetIcon("placeverteiler");
+        SetCursor("drop");
+        SetPossibleCallers(ACTOR_PERSON);
+        SetValidTargets(ACTOR_FLOOR | ACTOR_VEHICLE);
+    }
+
+    bool CheckPossible(GameObject* Caller)
+    {
+        return OECoreEquip::Has(Caller, "divider") || OETags::Has(Caller, "core.equip.divider_op");
+    }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (Target == NULL || !Target->IsValid()) return true;
+        if (Target->GetType() != ACTOR_VEHICLE) return false;
+        Vehicle v(Target);
+        return OETags::Has(&v, "core.equip.divider");
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        Person p(Caller);
+        if (!p.IsValid()) return;
+        if (Target != NULL && Target->IsValid() && Target->GetType() == ACTOR_VEHICLE) {
+            Vehicle div(Target);
+            if (div.GetNumUsedConnectors() > 0) {
+                OECoreText::Ticker(Caller, "core.equip.hoses_attached");
+                // TODO(E5): wait for hose detach before picking up divider.
+                return;
+            }
+            p.PushActionMove(ACTION_NEWLIST, &div, TARGET_ANY);
+            OECoreEquip::Give(Caller, "divider", OEData::GetObject(&div, "core.equip.source"));
+            return;
+        }
+        Vector pos = Game::GetCommandPos();
+        p.PushActionMove(ACTION_NEWLIST, pos);
+        // TODO(E5): spawn divider after placement animation and link operator via OEData::SetObject(div, "core.equip.operator", Caller).
+        OECoreEquip::Take(Caller);
+    }
+};
+
+object OECoreUseExtinguisher : CommandScript
+{
+    OECoreUseExtinguisher()
+    {
+        SetIcon("extinguish");
+        SetCursor("extinguish");
+        SetPriority(210);
+        SetPossibleCallers(ACTOR_PERSON);
+        SetValidTargets(ACTOR_OBJECT | ACTOR_VEHICLE);
+    }
+
+    bool CheckPossible(GameObject* Caller) { return OECoreEquip::Has(Caller, "extinguisher"); }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (Target == NULL || !Target->IsValid()) return false;
+        if (Target->GetType() == ACTOR_VEHICLE) {
+            Vehicle v(Target);
+            return v.IsSmoking();
+        }
+        GameObject obj(Target);
+        return obj.IsBurning();
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        Person p(Caller);
+        GameObject obj(Target);
+        if (!p.IsValid() || !obj.IsValid()) return;
+
+        p.PushActionMove(ACTION_NEWLIST, &obj, TARGET_EXTINGUISH);
+        // TODO(E5): run 0.5 s particle-follow poll and 10.0 s extinguish timer on OETimer, then extinguish target and call OECoreEquip::Take(Caller).
+    }
+};
+
+object OECoreUseAbsorbent : CommandScript
+{
+    OECoreUseAbsorbent()
+    {
+        SetIcon("oelbinder");
+        SetCursor("aim");
+        SetPriority(10000);
+        SetPossibleCallers(ACTOR_PERSON);
+        SetValidTargets(ACTOR_OBJECT | ACTOR_VEHICLE);
+    }
+
+    bool CheckPossible(GameObject* Caller) { return OECoreEquip::Has(Caller, "absorbent"); }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (Target == NULL || !Target->IsValid()) return false;
+        GameObject obj(Target);
+        return !obj.IsBurning() && OETags::Has(&obj, "core.oil_spill");
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        Person p(Caller);
+        GameObject obj(Target);
+        if (!p.IsValid() || !obj.IsValid()) return;
+
+        p.PushActionMove(ACTION_NEWLIST, &obj, TARGET_ANY);
+        // TODO(E5): play "usesaw" + dust particle for 10.0 s on OETimer, then swap spill to absorbed state.
+        OETags::Remove(&obj, "core.oil_spill");
+        OETags::Add(&obj, "core.oil_absorbed");
+        OECoreEquip::Take(Caller);
+    }
+};
+
+object OECoreUseBroom : CommandScript
+{
+    OECoreUseBroom()
+    {
+        SetIcon("besen");
+        SetCursor("aim");
+        SetPriority(10000);
+        SetPossibleCallers(ACTOR_PERSON);
+        SetValidTargets(ACTOR_OBJECT | ACTOR_VEHICLE);
+    }
+
+    bool CheckPossible(GameObject* Caller) { return OECoreEquip::Has(Caller, "broom"); }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (Target == NULL || !Target->IsValid()) return false;
+        GameObject obj(Target);
+        return OETags::Has(&obj, "core.oil_absorbed");
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        Person p(Caller);
+        GameObject obj(Target);
+        if (!p.IsValid() || !obj.IsValid()) return;
+
+        p.PushActionMove(ACTION_NEWLIST, &obj, TARGET_ANY);
+        // TODO(E5): play "useobjmidloop" + dust particle for 15.0 s on OETimer, then delete spill object.
+        OETags::Remove(&obj, "core.oil_absorbed");
+        obj.PushActionDeleteOwner(ACTION_NEWLIST);
+    }
+};

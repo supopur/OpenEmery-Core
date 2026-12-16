@@ -3,4 +3,9 @@
 <strings>
 <string name="core.debug.on">OECore: debug messages on</string>
 <string name="core.debug.off">OECore: debug messages off</string>
+<string name="core.equip.no_vehicle">No vehicle with that equipment nearby</string>
+<string name="core.equip.too_far">Vehicle is too far away</string>
+<string name="core.equip.no_stock">No more of that equipment on the vehicle</string>
+<string name="core.equip.need_crew">Select 4 crew members to carry the portable pump</string>
+<string name="core.equip.hoses_attached">Detach all hoses first</string>
 </strings>

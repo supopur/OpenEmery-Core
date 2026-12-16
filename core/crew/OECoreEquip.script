@@ -1,0 +1,140 @@
+// OECore crew/OECoreEquip (do not edit)
+// SPDX-License-Identifier: MIT-0
+
+// >>> OECore helper: crew/OECoreEquip
+// requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck, util/OECorePlayer
+// OECore (MIT-0). Do not edit this copy; see core/crew.
+// Per-person carried equipment state, per-player menu tabs, and vehicle stock
+// backed by OEData, OETags, and OEQuery. Replaces FOXEquipBlock, FOXHabe*,
+// UserData vehicle-ID links, and global tab variables.
+class OECoreEquip
+{
+public:
+    static bool Has(GameObject* person, const char* item = NULL)
+    {
+        if (person == NULL || !person->IsValid()) return false;
+        if (!OEData::Has(person, "core.equip.item")) return false;
+        if (item == NULL || item[0] == 0) return true;
+        return StrCompare(OEData::GetString(person, "core.equip.item", ""), item) == 0;
+    }
+
+    static const char* Carried(GameObject* person)
+    {
+        if (person == NULL || !person->IsValid()) return "";
+        return OEData::GetString(person, "core.equip.item", "");
+    }
+
+    static GameObject* Source(GameObject* person)
+    {
+        if (person == NULL || !person->IsValid()) return NULL;
+        return OEData::GetObject(person, "core.equip.source");
+    }
+
+    static bool IsBusy(GameObject* person)
+    {
+        if (person == NULL || !person->IsValid()) return false;
+        return OEData::GetBool(person, "core.equip.busy", false);
+    }
+
+    static void SetBusy(GameObject* person, bool busy)
+    {
+        if (person == NULL || !person->IsValid()) return;
+        if (busy) OEData::SetBool(person, "core.equip.busy", true);
+        else OEData::Remove(person, "core.equip.busy");
+    }
+
+    // Records `item` and optional `source` vehicle on `person`.
+    static void Give(GameObject* person, const char* item, GameObject* source = NULL)
+    {
+        if (person == NULL || !person->IsValid() || item == NULL || item[0] == 0) return;
+        OEData::SetString(person, "core.equip.item", item);
+        if (source != NULL && source->IsValid()) OEData::SetObject(person, "core.equip.source", source);
+        else OEData::Remove(person, "core.equip.source");
+        OETags::Add(person, "core.equip");
+    }
+
+    static void Take(GameObject* person)
+    {
+        if (person == NULL || !person->IsValid()) return;
+        OEData::Remove(person, "core.equip.item");
+        OEData::Remove(person, "core.equip.source");
+        OEData::Remove(person, "core.equip.busy");
+        OETags::Remove(person, "core.equip");
+    }
+
+    // Safe in CheckPossible/CheckTarget: reads only.
+    static bool CanTake(GameObject* person)
+    {
+        if (!OECoreCheck::HandsFree(person)) return false;
+        if (IsBusy(person) || Has(person)) return false;
+        Person p(person);
+        if (!p.IsValid()) return false;
+        if (p.GetEquipment() != EQUIP_NONE) return false;
+        return !p.IsInDLKBasket();
+    }
+
+    // Per-player equipment menu tab (0 = closed, 1..3 = open tab).
+    static int Tab(int player) { return OEData::GetPlayerInt(player, "core.equip.tab", 0); }
+
+    static void SetTab(int player, int tab, GameObject* owner = NULL)
+    {
+        OEData::SetPlayerInt(player, "core.equip.tab", tab);
+        if (tab > 0 && owner != NULL && owner->IsValid()) {
+            OEData::SetPlayerObject(player, "core.equip.owner", owner);
+        } else {
+            OEData::RemovePlayerKey(player, "core.equip.owner");
+        }
+    }
+
+    static bool TabVisible(GameObject* caller, int tab)
+    {
+        if (!CanTake(caller)) return false;
+        int player = OECorePlayer::Issuer();
+        int active = Tab(player);
+        if (active == 0) return false;
+        GameObject* owner = OEData::GetPlayerObject(player, "core.equip.owner");
+        if (owner == NULL || !owner->IsValid() || !owner->IsSelected()) {
+            return false;
+        }
+        return active == tab;
+    }
+
+    // Finds the nearest vehicle carrying `itemTag` within EquipSearchRadius.
+    static GameObject* FindNearestSource(GameObject* person, const char* itemTag)
+    {
+        if (person == NULL || !person->IsValid()) return NULL;
+        return OEQuery::Nearest(person->GetPosition(), OECoreConfig::EquipSearchRadius(),
+                                OEQuery::VEHICLES, itemTag, NULL, -1);
+    }
+
+    static int Stock(GameObject* vehicle, const char* item)
+    {
+        if (vehicle == NULL || !vehicle->IsValid() || item == NULL || item[0] == 0) return 0;
+        char key[128];
+        snprintf(key, 128, "core.equip.stock.%s", item);
+        return OEData::GetInt(vehicle, key, 0);
+    }
+
+    static void SetStock(GameObject* vehicle, const char* item, int count)
+    {
+        if (vehicle == NULL || !vehicle->IsValid() || item == NULL || item[0] == 0) return;
+        char key[128];
+        snprintf(key, 128, "core.equip.stock.%s", item);
+        OEData::SetInt(vehicle, key, count);
+    }
+
+    static bool TakeStock(GameObject* vehicle, const char* item)
+    {
+        int n = Stock(vehicle, item);
+        if (n <= 0) return false;
+        SetStock(vehicle, item, n - 1);
+        return true;
+    }
+
+    static void ReturnStock(GameObject* vehicle, const char* item, int maxCount)
+    {
+        int n = Stock(vehicle, item);
+        if (n < maxCount) SetStock(vehicle, item, n + 1);
+    }
+};
+// <<< OECore helper: crew/OECoreEquip
