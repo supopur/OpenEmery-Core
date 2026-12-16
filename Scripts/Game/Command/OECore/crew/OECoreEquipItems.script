@@ -359,13 +359,29 @@ public:
 
         OECoreEquip::SetBusy(caller, true);
         OECoreEquip::Give(caller, itemName, veh);
+        OEData::SetObject(caller, "core.equip.pending_veh", veh);
+        OEData::SetInt(caller, "core.equip.pending_type", equipType);
         p.PushActionMove(ACTION_NEWLIST, veh, passengerDoor ? TARGET_PASSENGERDOOR : TARGET_EQUIPMENTDOOR);
         p.PushActionTurnTo(ACTION_APPEND, veh);
-        // TODO(E5): play take animation and wait 2.0 s on OETimer before applying equipment.
-        p.PushActionGetEquipment(ACTION_APPEND, veh, equipType);
-        OECoreEquip::SetBusy(caller, false);
+        p.PushActionSwitchAnim(ACTION_APPEND, "treatinjured2");
+        OETimer::After(2.0f, "OECoreEquipOnTakeComplete", caller);
     }
 };
+
+void OECoreEquipOnTakeComplete(GameObject* Owner, int Timer, int User)
+{
+    if (Owner == NULL || !Owner->IsValid()) return;
+    Person p(Owner);
+    if (!p.IsValid()) return;
+    GameObject* veh = OEData::GetObject(Owner, "core.equip.pending_veh");
+    int equipType = OEData::GetInt(Owner, "core.equip.pending_type", EQUIP_NONE);
+    OEData::Remove(Owner, "core.equip.pending_veh");
+    OEData::Remove(Owner, "core.equip.pending_type");
+    if (veh != NULL && veh->IsValid() && equipType != EQUIP_NONE) {
+        p.PushActionGetEquipment(ACTION_APPEND, veh, equipType);
+    }
+    OECoreEquip::SetBusy(Owner, false);
+}
 
 object OECoreEquipGetFirehose : CommandScript
 {

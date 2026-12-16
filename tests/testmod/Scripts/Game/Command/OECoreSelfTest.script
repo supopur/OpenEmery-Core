@@ -253,7 +253,7 @@ public:
 // >>> OECore helper: util/OECoreTime
 // requires: config/OECoreConfig
 // OECore (MIT-0). Do not edit this copy; see core/util.
-// The game clock. TODO(E5): add timers on OETimer; until then this only reads.
+// The game clock and timers on OETimer.
 class OECoreTime
 {
 public:
@@ -277,6 +277,25 @@ public:
         return HourBetween(OEData::GetGlobalInt("core.day.start", OECoreConfig::DayStartHour()),
                            OEData::GetGlobalInt("core.day.end", OECoreConfig::DayEndHour()));
     }
+
+    // Convenience wrappers around OETimer. Callbacks are resolved in the
+    // script file that includes this helper.
+    static int After(float seconds, const char* callback, GameObject* owner = NULL, int user = 0)
+    {
+        return OETimer::After(seconds, callback, owner, user);
+    }
+
+    static int Every(float seconds, const char* callback, GameObject* owner = NULL, int user = 0,
+                     float first = -1.0f)
+    {
+        return OETimer::Every(seconds, callback, owner, user, first);
+    }
+
+    static void Cancel(int timer) { OETimer::Cancel(timer); }
+    static void CancelAll(GameObject* owner) { OETimer::CancelAll(owner); }
+    static bool IsActive(int timer) { return OETimer::IsActive(timer); }
+    static float Remaining(int timer) { return OETimer::Remaining(timer); }
+    static void SetPaused(int timer, bool paused) { OETimer::SetPaused(timer, paused); }
 };
 // <<< OECore helper: util/OECoreTime
 // >>> OECore helper: util/OECorePlayer
@@ -594,6 +613,127 @@ public:
     }
 };
 // <<< OECore helper: crew/OECoreEquip
+// >>> OECore helper: vehicle/OECoreVehicle
+// requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck
+// OECore (MIT-0). Do not edit this copy; see core/vehicle.
+// Vehicle service state, crew association, suit stock, and mount/dismount helpers
+// backed by OEData, OETags, and OEQuery.
+class OECoreVehicle
+{
+public:
+    static bool IsAlarmed(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return false;
+        return OEData::GetBool(v, "core.vehicle.alarmed", false);
+    }
+
+    static void SetAlarmed(GameObject* v, bool alarmed)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        if (alarmed) OEData::SetBool(v, "core.vehicle.alarmed", true);
+        else OEData::Remove(v, "core.vehicle.alarmed");
+    }
+
+    static bool IsBusy(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return false;
+        return OEData::GetBool(v, "core.vehicle.busy", false);
+    }
+
+    static void SetBusy(GameObject* v, bool busy)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        if (busy) OEData::SetBool(v, "core.vehicle.busy", true);
+        else OEData::Remove(v, "core.vehicle.busy");
+    }
+
+    static GameObject* Home(GameObject* person)
+    {
+        if (person == NULL || !person->IsValid()) return NULL;
+        return OEData::GetObject(person, "core.vehicle.home");
+    }
+
+    static void AssignCrew(GameObject* person, GameObject* vehicle)
+    {
+        if (person == NULL || !person->IsValid()) return;
+        if (vehicle != NULL && vehicle->IsValid()) {
+            OEData::SetObject(person, "core.vehicle.home", vehicle);
+            OETags::Add(person, "core.vehicle.crew");
+        } else {
+            OEData::Remove(person, "core.vehicle.home");
+            OETags::Remove(person, "core.vehicle.crew");
+        }
+    }
+
+    static int Stock(GameObject* v, const char* suit)
+    {
+        if (v == NULL || !v->IsValid() || suit == NULL || suit[0] == 0) return 0;
+        char key[128];
+        snprintf(key, 128, "core.vehicle.stock.%s", suit);
+        return OEData::GetInt(v, key, 0);
+    }
+
+    static void SetStock(GameObject* v, const char* suit, int count)
+    {
+        if (v == NULL || !v->IsValid() || suit == NULL || suit[0] == 0) return;
+        char key[128];
+        snprintf(key, 128, "core.vehicle.stock.%s", suit);
+        OEData::SetInt(v, key, count);
+    }
+
+    static bool TakeStock(GameObject* v, const char* suit)
+    {
+        if (OEData::GetBool(v, "core.vehicle.unlimited_stock", false)) return true;
+        int n = Stock(v, suit);
+        if (n <= 0) return false;
+        SetStock(v, suit, n - 1);
+        return true;
+    }
+
+    static void ReturnStock(GameObject* v, const char* suit, int maxCount)
+    {
+        if (OEData::GetBool(v, "core.vehicle.unlimited_stock", false)) return;
+        int n = Stock(v, suit);
+        if (n < maxCount) SetStock(v, suit, n + 1);
+    }
+
+    // Initializes a newly spawned or placed vehicle and puts it in service.
+    static void PutInService(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        Vehicle veh(v);
+        if (!veh.IsValid()) return;
+        OETags::Add(&veh, "core.vehicle");
+        SetAlarmed(&veh, false);
+        SetBusy(&veh, false);
+        // TODO(lights step 8): initialize default light state (blue/head/hazard) once lights module is ready.
+        // TODO(tables): initialize per-prototype suit stock and capability tags from config table.
+        Game::ExecuteCommand("OECoreResetSuitStock", &veh);
+    }
+
+    // Recalls assigned crew members back into `v`.
+    static void Mount(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        Game::ExecuteCommand("OECoreMount", v, v);
+    }
+
+    // Unloads passengers from `v`.
+    static void Dismount(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        Vehicle veh(v);
+        if (!veh.IsValid()) return;
+        PersonList passengers = veh.GetPassengers();
+        for (int i = 0; i < passengers.GetNumPersons(); i++) {
+            Person p = passengers.GetPerson(i);
+            if (!p.IsValid()) continue;
+            AssignCrew(&p, &veh);
+            p.PushActionLeaveCar(ACTION_NEWLIST, &veh);
+        }
+    }
+};
+// <<< OECore helper: vehicle/OECoreVehicle
 
 object OECoreSelfTest : CommandScript
 {
@@ -645,6 +785,15 @@ object OECoreSelfTest : CommandScript
         OECorePrototype::Swap(&g, "mod:none.e4p");
 
         System::Log("time %i %i %i", OECoreTime::Hour(), OECoreTime::HourBetween(22, 6), OECoreTime::IsDay());
+        int testTimer = OECoreTime::After(1.0f, "OECoreSelfTest::OnTestTimer", &g, 42);
+        System::Log("timer %i active %i rem %f", testTimer, OECoreTime::IsActive(testTimer),
+                    OECoreTime::Remaining(testTimer));
+        OECoreTime::SetPaused(testTimer, true);
+        OECoreTime::Cancel(testTimer);
+
+        int testSub = OEEvent::Subscribe("OECoreSelfTestEvent", "OECoreSelfTest::OnTestEvent", &g);
+        OEEvent::Raise("OECoreSelfTestEvent", &g, 7, "ok", 9);
+        OEEvent::Unsubscribe(testSub);
 
         OECorePlayer::RememberIssuer(&g);
         System::Log("player %i %i %i", OECorePlayer::Issuer(), OECorePlayer::Owner(&g),
@@ -677,8 +826,23 @@ object OECoreSelfTest : CommandScript
         System::Log("equip %i %i %i %i %i", tabVis, hasEquip, tookStock, nearVeh != NULL,
                     OECoreEquip::CanTake(&g));
 
+        OECoreVehicle::SetAlarmed(&g, true);
+        OECoreVehicle::SetBusy(&g, true);
+        OECoreVehicle::SetStock(&g, "scba", 4);
+        bool tookSuit = OECoreVehicle::TakeStock(&g, "scba");
+        OECoreVehicle::ReturnStock(&g, "scba", 4);
+        OECoreVehicle::AssignCrew(&g, &g);
+        System::Log("vehicle %i %i %i %i", OECoreVehicle::IsAlarmed(&g), OECoreVehicle::IsBusy(&g),
+                    tookSuit, OECoreVehicle::Home(&g) != NULL);
+        OECoreVehicle::AssignCrew(&g, NULL);
+        OECoreVehicle::SetBusy(&g, false);
+        OECoreVehicle::SetAlarmed(&g, false);
+
         Game::ExecuteCommand("OECoreUnstuck", Caller);
         Caller->PushActionExecuteCommand(ACTION_APPEND, "OECoreDebug", Caller);
         OECoreLog::Info("selftest", "done");
     }
+
+    void OnTestTimer(GameObject* Owner, int Timer, int User) {}
+    void OnTestEvent(GameObject* Object, int Subscription, int User) {}
 };

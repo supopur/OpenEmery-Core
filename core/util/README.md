@@ -24,7 +24,7 @@ In `Scripts/Game/Command/OECore/util/`:
 | `util/OECoreSpawn` | `OECoreSpawn` | `Place`, `PlaceNew`, `NewVehicle`, `NewPerson`, `NewObject` | Log |
 | `util/OECorePrototype` | `OECorePrototype` | `Swap(obj, prototype)` | |
 | `util/OECoreRotation` | `OECoreRotation` | `CopyTurned(obj, like, degrees)` | |
-| `util/OECoreTime` | `OECoreTime` | `Hour`, `HourBetween`, `IsDay` | config |
+| `util/OECoreTime` | `OECoreTime` | `Hour`, `HourBetween`, `IsDay`, `After`, `Every`, `Cancel`, `CancelAll`, `IsActive`, `Remaining`, `SetPaused` | config |
 | `util/OECorePlayer` | `OECorePlayer` | `Issuer`, `Owner`, `RememberIssuer`, `RememberedIssuer` | |
 | `util/OECoreCheck` | `OECoreCheck` | `IsSelf`, `CanAct`, `HandsFree` | |
 | `util/OECoreList` | `OECoreList` | `Add`, `Remove`, `Has`, `Count`, `All`, `First`, `Get`, `Nearest`, `NearestByRoad` (named object lists backed by `OETags` and `OEQuery`) | |
@@ -68,8 +68,6 @@ before testing.
 
 ## Not here yet
 
-- Timers ("do this in 10 seconds"): waits for **E5** (`OETimer`). `OECoreTime` only reads.
-- "Has arrived", "was deleted": waits for **E6** (`OEEvent`).
 - Checking which engine features exist (`OE::HasFeature`) is not built in the engine.
   Which modules a mod copied is not detected either: a script only sees its own file.
 

@@ -1,0 +1,124 @@
+// OECore vehicle/OECoreVehicle (do not edit)
+// SPDX-License-Identifier: MIT-0
+
+// >>> OECore helper: vehicle/OECoreVehicle
+// requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck
+// OECore (MIT-0). Do not edit this copy; see core/vehicle.
+// Vehicle service state, crew association, suit stock, and mount/dismount helpers
+// backed by OEData, OETags, and OEQuery.
+class OECoreVehicle
+{
+public:
+    static bool IsAlarmed(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return false;
+        return OEData::GetBool(v, "core.vehicle.alarmed", false);
+    }
+
+    static void SetAlarmed(GameObject* v, bool alarmed)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        if (alarmed) OEData::SetBool(v, "core.vehicle.alarmed", true);
+        else OEData::Remove(v, "core.vehicle.alarmed");
+    }
+
+    static bool IsBusy(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return false;
+        return OEData::GetBool(v, "core.vehicle.busy", false);
+    }
+
+    static void SetBusy(GameObject* v, bool busy)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        if (busy) OEData::SetBool(v, "core.vehicle.busy", true);
+        else OEData::Remove(v, "core.vehicle.busy");
+    }
+
+    static GameObject* Home(GameObject* person)
+    {
+        if (person == NULL || !person->IsValid()) return NULL;
+        return OEData::GetObject(person, "core.vehicle.home");
+    }
+
+    static void AssignCrew(GameObject* person, GameObject* vehicle)
+    {
+        if (person == NULL || !person->IsValid()) return;
+        if (vehicle != NULL && vehicle->IsValid()) {
+            OEData::SetObject(person, "core.vehicle.home", vehicle);
+            OETags::Add(person, "core.vehicle.crew");
+        } else {
+            OEData::Remove(person, "core.vehicle.home");
+            OETags::Remove(person, "core.vehicle.crew");
+        }
+    }
+
+    static int Stock(GameObject* v, const char* suit)
+    {
+        if (v == NULL || !v->IsValid() || suit == NULL || suit[0] == 0) return 0;
+        char key[128];
+        snprintf(key, 128, "core.vehicle.stock.%s", suit);
+        return OEData::GetInt(v, key, 0);
+    }
+
+    static void SetStock(GameObject* v, const char* suit, int count)
+    {
+        if (v == NULL || !v->IsValid() || suit == NULL || suit[0] == 0) return;
+        char key[128];
+        snprintf(key, 128, "core.vehicle.stock.%s", suit);
+        OEData::SetInt(v, key, count);
+    }
+
+    static bool TakeStock(GameObject* v, const char* suit)
+    {
+        if (OEData::GetBool(v, "core.vehicle.unlimited_stock", false)) return true;
+        int n = Stock(v, suit);
+        if (n <= 0) return false;
+        SetStock(v, suit, n - 1);
+        return true;
+    }
+
+    static void ReturnStock(GameObject* v, const char* suit, int maxCount)
+    {
+        if (OEData::GetBool(v, "core.vehicle.unlimited_stock", false)) return;
+        int n = Stock(v, suit);
+        if (n < maxCount) SetStock(v, suit, n + 1);
+    }
+
+    // Initializes a newly spawned or placed vehicle and puts it in service.
+    static void PutInService(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        Vehicle veh(v);
+        if (!veh.IsValid()) return;
+        OETags::Add(&veh, "core.vehicle");
+        SetAlarmed(&veh, false);
+        SetBusy(&veh, false);
+        // TODO(lights step 8): initialize default light state (blue/head/hazard) once lights module is ready.
+        // TODO(tables): initialize per-prototype suit stock and capability tags from config table.
+        Game::ExecuteCommand("OECoreResetSuitStock", &veh);
+    }
+
+    // Recalls assigned crew members back into `v`.
+    static void Mount(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        Game::ExecuteCommand("OECoreMount", v, v);
+    }
+
+    // Unloads passengers from `v`.
+    static void Dismount(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        Vehicle veh(v);
+        if (!veh.IsValid()) return;
+        PersonList passengers = veh.GetPassengers();
+        for (int i = 0; i < passengers.GetNumPersons(); i++) {
+            Person p = passengers.GetPerson(i);
+            if (!p.IsValid()) continue;
+            AssignCrew(&p, &veh);
+            p.PushActionLeaveCar(ACTION_NEWLIST, &veh);
+        }
+    }
+};
+// <<< OECore helper: vehicle/OECoreVehicle

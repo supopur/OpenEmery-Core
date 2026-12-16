@@ -4,7 +4,7 @@
 // >>> OECore helper: util/OECoreTime
 // requires: config/OECoreConfig
 // OECore (MIT-0). Do not edit this copy; see core/util.
-// The game clock. TODO(E5): add timers on OETimer; until then this only reads.
+// The game clock and timers on OETimer.
 class OECoreTime
 {
 public:
@@ -28,5 +28,24 @@ public:
         return HourBetween(OEData::GetGlobalInt("core.day.start", OECoreConfig::DayStartHour()),
                            OEData::GetGlobalInt("core.day.end", OECoreConfig::DayEndHour()));
     }
+
+    // Convenience wrappers around OETimer. Callbacks are resolved in the
+    // script file that includes this helper.
+    static int After(float seconds, const char* callback, GameObject* owner = NULL, int user = 0)
+    {
+        return OETimer::After(seconds, callback, owner, user);
+    }
+
+    static int Every(float seconds, const char* callback, GameObject* owner = NULL, int user = 0,
+                     float first = -1.0f)
+    {
+        return OETimer::Every(seconds, callback, owner, user, first);
+    }
+
+    static void Cancel(int timer) { OETimer::Cancel(timer); }
+    static void CancelAll(GameObject* owner) { OETimer::CancelAll(owner); }
+    static bool IsActive(int timer) { return OETimer::IsActive(timer); }
+    static float Remaining(int timer) { return OETimer::Remaining(timer); }
+    static void SetPaused(int timer, bool paused) { OETimer::SetPaused(timer, paused); }
 };
 // <<< OECore helper: util/OECoreTime

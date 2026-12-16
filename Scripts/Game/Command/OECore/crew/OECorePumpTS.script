@@ -363,10 +363,64 @@ object OECorePumpTSTake : CommandScript
 
         OETags::Add(&p, "core.ts.carrier");
         OEData::SetObject(&p, "core.ts.source", &v);
+        OEData::Remove(&p, "core.ts.at_source");
         p.PushActionMove(ACTION_NEWLIST, &v, TARGET_EQUIPMENTDOOR);
         p.PushActionTurnTo(ACTION_APPEND, &v);
-        // TODO(E6): rendezvous 4 carriers at vehicle via OEEvent when arrived, then hide crew and spawn carried TS.
-        // TODO(E5): delay TS appearance via OETimer (1.9 s from vehicle / 1.0 s from ground).
+        OEEvent::Subscribe("Arrived", "OECorePumpTSTake::OnCarrierArrived", &p);
+    }
+
+    void OnCarrierArrived(GameObject* Obj, int Sub, int User)
+    {
+        OEEvent::Unsubscribe(Sub);
+        if (Obj == NULL || !Obj->IsValid() || OEEvent::GetInt() != 1) return;
+        GameObject* src = OEData::GetObject(Obj, "core.ts.source");
+        if (src == NULL || !src->IsValid()) return;
+
+        OEData::SetBool(Obj, "core.ts.at_source", true);
+        GameObjectList carriers = OETags::Find("core.ts.carrier");
+        int ready = 0;
+        for (int i = 0; i < carriers.GetNumObjects(); i++) {
+            GameObject* c = carriers.GetObject(i);
+            if (c == NULL || !c->IsValid()) continue;
+            GameObject* csrc = OEData::GetObject(c, "core.ts.source");
+            if (csrc != NULL && csrc->GetID() == src->GetID() &&
+                OEData::GetBool(c, "core.ts.at_source", false)) {
+                ready++;
+            }
+        }
+        if (ready < 4) return;
+
+        int hidden = 0;
+        for (int i = 0; i < carriers.GetNumObjects() && hidden < 4; i++) {
+            GameObject* c = carriers.GetObject(i);
+            if (c == NULL || !c->IsValid()) continue;
+            GameObject* csrc = OEData::GetObject(c, "core.ts.source");
+            if (csrc != NULL && csrc->GetID() == src->GetID() &&
+                OEData::GetBool(c, "core.ts.at_source", false)) {
+                OEData::Remove(c, "core.ts.at_source");
+                c->Hide();
+                hidden++;
+            }
+        }
+        bool fromVehicle = OETags::Has(src, "core.ts.available");
+        if (fromVehicle) {
+            Vehicle v(src);
+            if (v.IsValid()) v.PlayAnimOpenDoor(DAT_EQUIPMENT, 1.0f, NULL);
+        }
+        OETimer::After(fromVehicle ? 1.9f : 1.0f, "OECorePumpTSTake::OnSpawnCarried", src);
+    }
+
+    void OnSpawnCarried(GameObject* Owner, int Timer, int User)
+    {
+        if (Owner == NULL || !Owner->IsValid()) return;
+        if (OETags::Has(Owner, "core.ts.available")) {
+            OETags::Remove(Owner, "core.ts.available");
+            Vehicle v(Owner);
+            if (v.IsValid()) v.PlayAnimCloseDoor(DAT_EQUIPMENT, 1.0f, NULL);
+        } else {
+            OETags::Remove(Owner, "core.ts.deployed");
+        }
+        OEData::SetBool(Owner, "core.ts.carried", true);
     }
 };
 
@@ -384,9 +438,25 @@ object OECorePumpTSDown : CommandScript
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
-        // TODO(E5): play put-down animation (0.55 s) on OETimer before spawning deployed TS and unhiding carriers.
-        OETags::Add(Caller, "core.ts.deployed");
-        OEData::SetBool(Caller, "core.ts.open", false);
+        if (Caller == NULL || !Caller->IsValid()) return;
+        OETimer::After(0.55f, "OECorePumpTSDown::OnPutDown", Caller);
+    }
+
+    void OnPutDown(GameObject* Owner, int Timer, int User)
+    {
+        if (Owner == NULL || !Owner->IsValid()) return;
+        OEData::Remove(Owner, "core.ts.carried");
+        OETags::Add(Owner, "core.ts.deployed");
+        OEData::SetBool(Owner, "core.ts.open", false);
+
+        GameObjectList carriers = OETags::Find("core.ts.carrier");
+        for (int i = 0; i < carriers.GetNumObjects(); i++) {
+            GameObject* c = carriers.GetObject(i);
+            if (c == NULL || !c->IsValid()) continue;
+            if (c->IsHidden()) c->Show();
+            OETags::Remove(c, "core.ts.carrier");
+            OEData::Remove(c, "core.ts.at_source");
+        }
     }
 };
 
@@ -423,8 +493,14 @@ object OECorePumpTSOpen : CommandScript
         if (!v.IsValid()) return;
         Vector pos = Game::GetCommandPos();
         v.PushActionTurnTo(ACTION_NEWLIST, pos);
-        // TODO(E5): wait 10.0 s on OETimer, play "open" animation, then enable suction-hose mode.
-        OEData::SetBool(&v, "core.ts.open", true);
+        OETimer::After(10.0f, "OECorePumpTSOpen::OnOpened", &v);
+    }
+
+    void OnOpened(GameObject* Owner, int Timer, int User)
+    {
+        if (Owner == NULL || !Owner->IsValid()) return;
+        Owner->SetAnimation("open");
+        OEData::SetBool(Owner, "core.ts.open", true);
     }
 };
 
@@ -448,8 +524,15 @@ object OECorePumpTSClose : CommandScript
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
-        // TODO(E5): wait 10.0 s on OETimer, play "close" animation, then clear open state.
-        OEData::SetBool(Caller, "core.ts.open", false);
+        if (Caller == NULL || !Caller->IsValid()) return;
+        OETimer::After(10.0f, "OECorePumpTSClose::OnClosed", Caller);
+    }
+
+    void OnClosed(GameObject* Owner, int Timer, int User)
+    {
+        if (Owner == NULL || !Owner->IsValid()) return;
+        Owner->SetAnimation("close");
+        OEData::SetBool(Owner, "core.ts.open", false);
     }
 };
 
@@ -477,8 +560,41 @@ object OECorePumpTSReturn : CommandScript
         Vehicle pump(Caller);
         Vehicle home(Target);
         if (!pump.IsValid() || !home.IsValid()) return;
+        OEData::SetObject(&pump, "core.ts.home_target", &home);
         pump.PushActionMove(ACTION_NEWLIST, &home, TARGET_EQUIPMENTDOOR);
-        // TODO(E5): wait 1.0 s + 1.7 s on OETimer to close door, restore "core.ts.available", and unhide 4 carriers.
-        OETags::Add(&home, "core.ts.available");
+        OETimer::After(1.0f, "OECorePumpTSReturn::OnStep1", &pump);
+    }
+
+    void OnStep1(GameObject* Owner, int Timer, int User)
+    {
+        if (Owner == NULL || !Owner->IsValid()) return;
+        GameObject* homeObj = OEData::GetObject(Owner, "core.ts.home_target");
+        if (homeObj != NULL && homeObj->IsValid()) {
+            Vehicle home(homeObj);
+            if (home.IsValid()) home.PlayAnimCloseDoor(DAT_EQUIPMENT, 1.0f, NULL);
+        }
+        OETimer::After(1.7f, "OECorePumpTSReturn::OnStep2", Owner);
+    }
+
+    void OnStep2(GameObject* Owner, int Timer, int User)
+    {
+        if (Owner == NULL || !Owner->IsValid()) return;
+        GameObject* homeObj = OEData::GetObject(Owner, "core.ts.home_target");
+        if (homeObj != NULL && homeObj->IsValid()) {
+            OETags::Add(homeObj, "core.ts.available");
+        }
+        GameObjectList carriers = OETags::Find("core.ts.carrier");
+        for (int i = 0; i < carriers.GetNumObjects(); i++) {
+            GameObject* c = carriers.GetObject(i);
+            if (c == NULL || !c->IsValid()) continue;
+            if (c->IsHidden()) c->Show();
+            OETags::Remove(c, "core.ts.carrier");
+            OEData::Remove(c, "core.ts.at_source");
+        }
+        OEData::Remove(Owner, "core.ts.home_target");
+        OEData::Remove(Owner, "core.ts.carried");
+        if (homeObj == NULL || Owner->GetID() != homeObj->GetID()) {
+            Owner->PushActionDeleteOwner(ACTION_NEWLIST);
+        }
     }
 };

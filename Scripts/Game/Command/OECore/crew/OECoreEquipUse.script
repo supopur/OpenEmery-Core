@@ -347,12 +347,23 @@ object OECoreUseStandpipe : CommandScript
         GameObject hydrant(Target);
         if (!p.IsValid() || !hydrant.IsValid()) return;
 
+        OEData::SetObject(&p, "core.equip.pending_target", &hydrant);
         p.PushActionMove(ACTION_NEWLIST, &hydrant, TARGET_HYDRANT);
         p.PushActionTurnTo(ACTION_APPEND, &hydrant);
-        // TODO(E5): play "putobj03" (1.4 s) on OETimer before spawning standpipe and freeing hands.
-        OEData::SetBool(&hydrant, "core.equip.hydrant_busy", true);
-        OEData::SetObject(&hydrant, "core.equip.source", OECoreEquip::Source(Caller));
-        OECoreEquip::Take(Caller);
+        p.PushActionSwitchAnim(ACTION_APPEND, "putobj03");
+        OETimer::After(1.4f, "OECoreUseStandpipe::OnPlaced", &p);
+    }
+
+    void OnPlaced(GameObject* Owner, int Timer, int User)
+    {
+        if (Owner == NULL || !Owner->IsValid()) return;
+        GameObject* hydrant = OEData::GetObject(Owner, "core.equip.pending_target");
+        OEData::Remove(Owner, "core.equip.pending_target");
+        if (hydrant != NULL && hydrant->IsValid()) {
+            OEData::SetBool(hydrant, "core.equip.hydrant_busy", true);
+            OEData::SetObject(hydrant, "core.equip.source", OECoreEquip::Source(Owner));
+        }
+        OECoreEquip::Take(Owner);
     }
 };
 
@@ -387,7 +398,8 @@ object OECoreUseDivider : CommandScript
             Vehicle div(Target);
             if (div.GetNumUsedConnectors() > 0) {
                 OECoreText::Ticker(Caller, "core.equip.hoses_attached");
-                // TODO(E5): wait for hose detach before picking up divider.
+                OEData::SetObject(Caller, "core.equip.pending_div", &div);
+                OETimer::Every(0.5f, "OECoreUseDivider::OnWaitDetach", Caller);
                 return;
             }
             p.PushActionMove(ACTION_NEWLIST, &div, TARGET_ANY);
@@ -395,9 +407,49 @@ object OECoreUseDivider : CommandScript
             return;
         }
         Vector pos = Game::GetCommandPos();
+        OEData::SetVector(Caller, "core.equip.pending_pos", pos);
         p.PushActionMove(ACTION_NEWLIST, pos);
-        // TODO(E5): spawn divider after placement animation and link operator via OEData::SetObject(div, "core.equip.operator", Caller).
-        OECoreEquip::Take(Caller);
+        p.PushActionSwitchAnim(ACTION_APPEND, "putobj03");
+        OETimer::After(1.4f, "OECoreUseDivider::OnPlaced", Caller);
+    }
+
+    void OnWaitDetach(GameObject* Owner, int Timer, int User)
+    {
+        if (Owner == NULL || !Owner->IsValid()) {
+            OETimer::Cancel(Timer);
+            return;
+        }
+        GameObject* divObj = OEData::GetObject(Owner, "core.equip.pending_div");
+        if (divObj == NULL || !divObj->IsValid()) {
+            OEData::Remove(Owner, "core.equip.pending_div");
+            OETimer::Cancel(Timer);
+            return;
+        }
+        Vehicle div(divObj);
+        if (div.GetNumUsedConnectors() > 0) return;
+        OETimer::Cancel(Timer);
+        OEData::Remove(Owner, "core.equip.pending_div");
+        Person p(Owner);
+        if (!p.IsValid()) return;
+        p.PushActionMove(ACTION_NEWLIST, &div, TARGET_ANY);
+        OECoreEquip::Give(Owner, "divider", OEData::GetObject(&div, "core.equip.source"));
+    }
+
+    void OnPlaced(GameObject* Owner, int Timer, int User)
+    {
+        if (Owner == NULL || !Owner->IsValid()) return;
+        Vector pos = OEData::GetVector(Owner, "core.equip.pending_pos");
+        OEData::Remove(Owner, "core.equip.pending_pos");
+        const char* divProto = OEData::GetString(Owner, "core.equip.divider_proto", "");
+        if (divProto[0] != 0) {
+            Vehicle div = OECoreSpawn::NewVehicle(divProto, "divider", pos, OECoreConfig::SpawnRadius());
+            if (div.IsValid()) {
+                OETags::Add(&div, "core.equip.divider");
+                OEData::SetObject(&div, "core.equip.operator", Owner);
+                OEData::SetObject(&div, "core.equip.source", OECoreEquip::Source(Owner));
+            }
+        }
+        OECoreEquip::Take(Owner);
     }
 };
 
@@ -431,8 +483,34 @@ object OECoreUseExtinguisher : CommandScript
         GameObject obj(Target);
         if (!p.IsValid() || !obj.IsValid()) return;
 
+        OEData::SetObject(&p, "core.equip.pending_target", &obj);
+        OEData::SetInt(&p, "core.equip.ext_ticks", 0);
         p.PushActionMove(ACTION_NEWLIST, &obj, TARGET_EXTINGUISH);
-        // TODO(E5): run 0.5 s particle-follow poll and 10.0 s extinguish timer on OETimer, then extinguish target and call OECoreEquip::Take(Caller).
+        OETimer::Every(0.5f, "OECoreUseExtinguisher::OnTick", &p);
+    }
+
+    void OnTick(GameObject* Owner, int Timer, int User)
+    {
+        if (Owner == NULL || !Owner->IsValid()) {
+            OETimer::Cancel(Timer);
+            return;
+        }
+        GameObject* target = OEData::GetObject(Owner, "core.equip.pending_target");
+        int ticks = OEData::AddInt(Owner, "core.equip.ext_ticks", 1);
+        if (target == NULL || !target->IsValid()) {
+            OETimer::Cancel(Timer);
+            OEData::Remove(Owner, "core.equip.pending_target");
+            OEData::Remove(Owner, "core.equip.ext_ticks");
+            return;
+        }
+        if (ticks >= 20) {
+            OETimer::Cancel(Timer);
+            OEData::Remove(Owner, "core.equip.pending_target");
+            OEData::Remove(Owner, "core.equip.ext_ticks");
+            Vehicle v(target);
+            if (v.IsValid()) v.SetSmoking(false);
+            OECoreEquip::Take(Owner);
+        }
     }
 };
 
@@ -462,11 +540,22 @@ object OECoreUseAbsorbent : CommandScript
         GameObject obj(Target);
         if (!p.IsValid() || !obj.IsValid()) return;
 
+        OEData::SetObject(&p, "core.equip.pending_target", &obj);
         p.PushActionMove(ACTION_NEWLIST, &obj, TARGET_ANY);
-        // TODO(E5): play "usesaw" + dust particle for 10.0 s on OETimer, then swap spill to absorbed state.
-        OETags::Remove(&obj, "core.oil_spill");
-        OETags::Add(&obj, "core.oil_absorbed");
-        OECoreEquip::Take(Caller);
+        p.PushActionSwitchAnim(ACTION_APPEND, "usesaw");
+        OETimer::After(10.0f, "OECoreUseAbsorbent::OnDone", &p);
+    }
+
+    void OnDone(GameObject* Owner, int Timer, int User)
+    {
+        if (Owner == NULL || !Owner->IsValid()) return;
+        GameObject* obj = OEData::GetObject(Owner, "core.equip.pending_target");
+        OEData::Remove(Owner, "core.equip.pending_target");
+        if (obj != NULL && obj->IsValid()) {
+            OETags::Remove(obj, "core.oil_spill");
+            OETags::Add(obj, "core.oil_absorbed");
+        }
+        OECoreEquip::Take(Owner);
     }
 };
 
@@ -496,9 +585,20 @@ object OECoreUseBroom : CommandScript
         GameObject obj(Target);
         if (!p.IsValid() || !obj.IsValid()) return;
 
+        OEData::SetObject(&p, "core.equip.pending_target", &obj);
         p.PushActionMove(ACTION_NEWLIST, &obj, TARGET_ANY);
-        // TODO(E5): play "useobjmidloop" + dust particle for 15.0 s on OETimer, then delete spill object.
-        OETags::Remove(&obj, "core.oil_absorbed");
-        obj.PushActionDeleteOwner(ACTION_NEWLIST);
+        p.PushActionSwitchAnim(ACTION_APPEND, "useobjmidloop");
+        OETimer::After(15.0f, "OECoreUseBroom::OnDone", &p);
+    }
+
+    void OnDone(GameObject* Owner, int Timer, int User)
+    {
+        if (Owner == NULL || !Owner->IsValid()) return;
+        GameObject* obj = OEData::GetObject(Owner, "core.equip.pending_target");
+        OEData::Remove(Owner, "core.equip.pending_target");
+        if (obj != NULL && obj->IsValid()) {
+            OETags::Remove(obj, "core.oil_absorbed");
+            obj->PushActionDeleteOwner(ACTION_NEWLIST);
+        }
     }
 };

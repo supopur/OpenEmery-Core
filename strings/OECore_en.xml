@@ -8,4 +8,12 @@
 <string name="core.equip.no_stock">No more of that equipment on the vehicle</string>
 <string name="core.equip.need_crew">Select 4 crew members to carry the portable pump</string>
 <string name="core.equip.hoses_attached">Detach all hoses first</string>
+<string name="core.start.freq_saved">Event frequency saved</string>
+<string name="core.start.freq_restored">Event frequency restored</string>
+<string name="core.start.freq_paused">Event frequency paused</string>
+<string name="core.start.freq_boosted">Event frequency boosted</string>
+<string name="core.vehicle.no_funds">Insufficient funds for upgrade</string>
+<string name="core.vehicle.upgraded">Vehicle upgraded ({1} credits)</string>
+<string name="core.vehicle.need_generator">Start the generator first</string>
+<string name="core.vehicle.no_home">No home vehicle assigned</string>
 </strings>

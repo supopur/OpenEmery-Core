@@ -1,6 +1,6 @@
 # Vehicle commands
 
-**Status:** behaviour spec (no code yet).
+**Status:** implemented (`core/vehicle/OECoreVehicle.script` and `Scripts/Game/Command/OECore/vehicle/`); lights/siren parts marked `TODO(lights step 8)` and config-table lookups marked `TODO(tables)`.
 
 **Purpose:** put vehicles in service at game start, mount and dismount crew, upgrade or
 downgrade vehicle variants, deploy and aim the light mast, and change crew outfits
