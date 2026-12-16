@@ -2,98 +2,102 @@
 // SPDX-License-Identifier: MIT-0
 
 // >>> OECore helper: util/OECoreList
-// requires: util/OECoreLog
 // OECore (MIT-0). Do not edit this copy; see core/util.
-// A named list of objects for the whole game, kept in the global store. It
-// replaces marker commands and searching all objects by name. Deleted objects
-// leave the list by themselves. Add and Remove write: not in CheckPossible or
-// CheckTarget. A list name is short, such as "stations".
-// TODO(E3): replace with OETags when it exists.
+// A named list of objects for the whole game, backed by OETags under
+// "core.list.<list>". Replaces marker commands and GetGameObjects scans.
+// Deleted objects leave the list by themselves. Add and Remove write: do not
+// call them in CheckPossible or CheckTarget. A list name is short, such as
+// "stations" (no commas or leading/trailing spaces).
 class OECoreList
 {
 public:
-    static int Capacity() { return 128; }
-
     static bool Add(const char* list, GameObject* obj)
     {
-        if (obj == NULL || !obj->IsValid()) return false;
-        char key[128];
-        int used = Used(list);
-        int hole = -1;
-        for (int i = 0; i < used; i++) {
-            GameObject* other = Slot(list, i);
-            if (other == NULL) {
-                if (hole < 0) hole = i;
-            } else if (other->GetID() == obj->GetID()) {
-                return true;
-            }
-        }
-        if (hole < 0) {
-            if (used >= Capacity()) {
-                OECoreLog::Error("list", list);
-                return false;
-            }
-            hole = used;
-            snprintf(key, 128, "core.list.%s.used", list);
-            OEData::SetGlobalInt(key, used + 1);
-        }
-        snprintf(key, 128, "core.list.%s.%i", list, hole);
-        OEData::SetGlobalObject(key, obj);
-        return true;
+        if (obj == NULL || !obj->IsValid() || list == NULL || list[0] == 0) return false;
+        char tag[128];
+        Tag(list, tag, 128);
+        OETags::Add(obj, tag);
+        return OETags::Has(obj, tag);
     }
 
     static void Remove(const char* list, GameObject* obj)
     {
-        if (obj == NULL || !obj->IsValid()) return;
-        char key[128];
-        int used = Used(list);
-        for (int i = 0; i < used; i++) {
-            GameObject* other = Slot(list, i);
-            if (other != NULL && other->GetID() == obj->GetID()) {
-                snprintf(key, 128, "core.list.%s.%i", list, i);
-                OEData::RemoveGlobalKey(key);
-            }
-        }
+        if (obj == NULL || !obj->IsValid() || list == NULL || list[0] == 0) return;
+        char tag[128];
+        Tag(list, tag, 128);
+        OETags::Remove(obj, tag);
+    }
+
+    static bool Has(const char* list, GameObject* obj)
+    {
+        if (obj == NULL || !obj->IsValid() || list == NULL || list[0] == 0) return false;
+        char tag[128];
+        Tag(list, tag, 128);
+        return OETags::Has(obj, tag);
     }
 
     static int Count(const char* list)
     {
-        int used = Used(list);
-        int n = 0;
-        for (int i = 0; i < used; i++) {
-            if (Slot(list, i) != NULL) n++;
-        }
-        return n;
+        if (list == NULL || list[0] == 0) return 0;
+        char tag[128];
+        Tag(list, tag, 128);
+        return OETags::Count(tag);
     }
 
-    // The index-th object of the list, or NULL. Copy it at once:
+    // All objects in the list, oldest first.
+    static GameObjectList All(const char* list)
+    {
+        if (list == NULL || list[0] == 0) {
+            GameObjectList empty;
+            return empty;
+        }
+        char tag[128];
+        Tag(list, tag, 128);
+        return OETags::Find(tag);
+    }
+
+    // The oldest object in the list, or NULL when empty.
+    static GameObject* First(const char* list)
+    {
+        if (list == NULL || list[0] == 0) return NULL;
+        char tag[128];
+        Tag(list, tag, 128);
+        return OETags::FindFirst(tag);
+    }
+
+    // The index-th object of the list (oldest first), or NULL. Copy it at once:
     // GameObject g(OECoreList::Get("stations", i));
     static GameObject* Get(const char* list, int index)
     {
-        int used = Used(list);
-        int n = 0;
-        for (int i = 0; i < used; i++) {
-            GameObject* obj = Slot(list, i);
-            if (obj == NULL) continue;
-            if (n == index) return obj;
-            n++;
-        }
-        return NULL;
+        if (list == NULL || list[0] == 0 || index < 0) return NULL;
+        char tag[128];
+        Tag(list, tag, 128);
+        GameObjectList objs = OETags::Find(tag);
+        if (index >= objs.GetNumObjects()) return NULL;
+        return objs.GetObject(index);
+    }
+
+    // Nearest object in the list within `maxRadius` of `from`, or NULL.
+    static GameObject* Nearest(const char* list, Vector from, float maxRadius,
+                               int kinds = OEQuery::ALL, GameObject* exclude = NULL, int owner = -1)
+    {
+        if (list == NULL || list[0] == 0) return NULL;
+        char tag[128];
+        Tag(list, tag, 128);
+        return OEQuery::Nearest(from, maxRadius, kinds, tag, exclude, owner);
+    }
+
+    // Object in the list with the shortest road route to `to`, or NULL.
+    static GameObject* NearestByRoad(const char* list, Vector to, int kinds = OEQuery::VEHICLES,
+                                     int maxCandidates = 8, int owner = -1)
+    {
+        if (list == NULL || list[0] == 0) return NULL;
+        char tag[128];
+        Tag(list, tag, 128);
+        return OEQuery::NearestByRoad(to, kinds, tag, maxCandidates, owner);
     }
 
     // Internal.
-    static int Used(const char* list)
-    {
-        char key[128];
-        snprintf(key, 128, "core.list.%s.used", list);
-        return OEData::GetGlobalInt(key, 0);
-    }
-
-    static GameObject* Slot(const char* list, int i)
-    {
-        char key[128];
-        snprintf(key, 128, "core.list.%s.%i", list, i);
-        return OEData::GetGlobalObject(key);
-    }
+    static void Tag(const char* list, char* out, int size) { snprintf(out, size, "core.list.%s", list); }
 };
 // <<< OECore helper: util/OECoreList

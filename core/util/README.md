@@ -27,7 +27,7 @@ In `Scripts/Game/Command/OECore/util/`:
 | `util/OECoreTime` | `OECoreTime` | `Hour`, `HourBetween`, `IsDay` | config |
 | `util/OECorePlayer` | `OECorePlayer` | `Issuer`, `Owner`, `RememberIssuer`, `RememberedIssuer` | |
 | `util/OECoreCheck` | `OECoreCheck` | `IsSelf`, `CanAct`, `HandsFree` | |
-| `util/OECoreList` | `OECoreList` | `Add`, `Remove`, `Count`, `Get` (named object lists for the whole game) | Log |
+| `util/OECoreList` | `OECoreList` | `Add`, `Remove`, `Has`, `Count`, `All`, `First`, `Get`, `Nearest`, `NearestByRoad` (named object lists backed by `OETags` and `OEQuery`) | |
 
 ## Using a helper
 
@@ -69,8 +69,6 @@ before testing.
 ## Not here yet
 
 - Timers ("do this in 10 seconds"): waits for **E5** (`OETimer`). `OECoreTime` only reads.
-- Finding objects by tag: waits for **E3** (`OETags`); `OECoreList` will use it.
-- Nearest unit or place: waits for **E4** (`OEQuery`).
 - "Has arrived", "was deleted": waits for **E6** (`OEEvent`).
 - Checking which engine features exist (`OE::HasFeature`) is not built in the engine.
   Which modules a mod copied is not detected either: a script only sees its own file.
@@ -88,7 +86,7 @@ before testing.
 | `OECoreTime` | `Xmlutil::Tag` (day or night) |
 | `OECorePlayer` | `GetPlayerMP` checks and the remembered-player global in the call menu |
 | `OECoreCheck` | the "is this person free" tests in the equipment and triage helpers, the click-on-itself test |
-| `OECoreList` | hidden marker commands plus searches through all objects by command or name |
+| `OECoreList` | hidden marker commands plus searches through all objects by command or name (uses `OETags` and `OEQuery`) |
 | `OECoreUnstuck` | `FOXUnstuck` |
 
 Not taken over, because they belong to other modules: the alarm and call helpers (dispatch),
