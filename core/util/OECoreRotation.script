@@ -1,0 +1,24 @@
+// OECore util/OECoreRotation (do not edit)
+// SPDX-License-Identifier: MIT-0
+
+// >>> OECore helper: util/OECoreRotation
+// OECore (MIT-0). Do not edit this copy; see core/util.
+class OECoreRotation
+{
+public:
+    // Gives `obj` the rotation of `like`, turned by `degrees` around the vertical
+    // axis. `obj` and `like` may be the same object.
+    static void CopyTurned(GameObject* obj, GameObject* like, float degrees)
+    {
+        if (obj == NULL || !obj->IsValid()) return;
+        if (like == NULL || !like->IsValid()) return;
+        float base[9];
+        float turned[9];
+        like->GetRotation(base[0], base[1], base[2], base[3], base[4], base[5], base[6], base[7], base[8]);
+        Math::EulerToMatrix(degrees, 0.0f, 0.0f, turned);
+        Math::MultiplyMatrices(turned, base);
+        obj->SetRotation(turned[0], turned[1], turned[2], turned[3], turned[4], turned[5], turned[6], turned[7],
+                         turned[8]);
+    }
+};
+// <<< OECore helper: util/OECoreRotation

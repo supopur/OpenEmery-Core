@@ -1,0 +1,60 @@
+// OECore util/OECoreSpawn (do not edit)
+// SPDX-License-Identifier: MIT-0
+
+// >>> OECore helper: util/OECoreSpawn
+// requires: util/OECoreLog
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Creating and moving objects so that they do not end up inside each other.
+class OECoreSpawn
+{
+public:
+    // Moves `obj` to the free spot nearest to `wanted` within `radius` and shows
+    // it. False, and nothing changed, when there is no room or no object.
+    static bool Place(GameObject* obj, Vector wanted, float radius)
+    {
+        if (obj == NULL || !obj->IsValid()) return false;
+        Vector spot = wanted;
+        if (!Game::FindFreePosition(obj, spot, radius)) return false;
+        obj->SetPosition(spot);
+        if (obj->IsHidden()) obj->Show();
+        return true;
+    }
+
+    // Puts a newly made object near `wanted`. Without free room it goes exactly
+    // there, with a warning. False when the object was not made.
+    static bool PlaceNew(GameObject* obj, const char* prototype, Vector wanted, float radius)
+    {
+        if (obj == NULL || !obj->IsValid()) {
+            OECoreLog::Error("spawn", prototype);
+            return false;
+        }
+        if (!Place(obj, wanted, radius)) {
+            obj->SetPosition(wanted);
+            OECoreLog::Warn("spawn", "no free room for a new object");
+        }
+        return true;
+    }
+
+    // Each returns an invalid object (check IsValid) when the prototype fails.
+    static Vehicle NewVehicle(const char* prototype, const char* name, Vector wanted, float radius)
+    {
+        Vehicle v = Game::CreateVehicle(prototype, name);
+        PlaceNew(&v, prototype, wanted, radius);
+        return v;
+    }
+
+    static Person NewPerson(const char* prototype, const char* name, Vector wanted, float radius)
+    {
+        Person p = Game::CreatePerson(prototype, name);
+        PlaceNew(&p, prototype, wanted, radius);
+        return p;
+    }
+
+    static GameObject NewObject(const char* prototype, const char* name, Vector wanted, float radius)
+    {
+        GameObject g = Game::CreateObject(prototype, name);
+        PlaceNew(&g, prototype, wanted, radius);
+        return g;
+    }
+};
+// <<< OECore helper: util/OECoreSpawn

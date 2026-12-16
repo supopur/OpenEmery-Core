@@ -1,0 +1,34 @@
+// OECore util/OECoreLog (do not edit)
+// SPDX-License-Identifier: MIT-0
+
+// >>> OECore helper: util/OECoreLog
+// requires: config/OECoreConfig
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Every line starts with "OECore", the level and a tag, so it is easy to find in
+// the log. Build longer texts with snprintf first.
+class OECoreLog
+{
+public:
+    static bool IsDebug() { return OEData::GetGlobalBool("core.debug", OECoreConfig::DebugEnabled()); }
+    static void SetDebug(bool on) { OEData::SetGlobalBool("core.debug", on); }
+
+    static void Error(const char* tag, const char* text) { System::Log("OECore ERROR [%s] %s", tag, text); }
+    static void Warn(const char* tag, const char* text) { System::Log("OECore WARN [%s] %s", tag, text); }
+    static void Info(const char* tag, const char* text) { System::Log("OECore INFO [%s] %s", tag, text); }
+    static void Debug(const char* tag, const char* text)
+    {
+        if (IsDebug()) System::Log("OECore DEBUG [%s] %s", tag, text);
+    }
+
+    // True the first time this key is asked for in a game. It writes, so never
+    // call it in CheckPossible or CheckTarget. Use fixed keys, not ever new ones.
+    static bool First(const char* key)
+    {
+        char full[128];
+        snprintf(full, 128, "core.internal.once.%s", key);
+        if (OEData::GetGlobalBool(full, false)) return false;
+        OEData::SetGlobalBool(full, true);
+        return true;
+    }
+};
+// <<< OECore helper: util/OECoreLog

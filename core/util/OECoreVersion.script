@@ -1,0 +1,13 @@
+// OECore util/OECoreVersion (do not edit)
+// SPDX-License-Identifier: MIT-0
+
+// >>> OECore helper: util/OECoreVersion
+// OECore (MIT-0). Do not edit this copy; see core/util.
+class OECoreVersion
+{
+public:
+    static const char* Text() { return "0.1.0"; }
+    static int Major() { return 0; }
+    static int Minor() { return 1; }
+};
+// <<< OECore helper: util/OECoreVersion

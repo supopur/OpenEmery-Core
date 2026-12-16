@@ -1,0 +1,128 @@
+// OECore util/OECoreUnstuck (do not edit)
+// SPDX-License-Identifier: MIT-0
+//
+// Command OECoreUnstuck: moves the unit that runs it to free room nearby and
+// shows it if it was hidden. Scripts queue it after spawning or unloading:
+//   unit->PushActionExecuteCommand(ACTION_APPEND, "OECoreUnstuck", unit);
+
+// >>> OECore helper: config/OECoreConfig
+// OECore settings (MIT-0). Edit config/OECoreConfig.script, not this copy.
+class OECoreConfig
+{
+public:
+    // Debug messages in the log. Global "core.debug"; the command OECoreDebug toggles it.
+    static bool DebugEnabled() { return false; }
+    // Day lasts from DayStartHour up to, not including, DayEndHour (game clock).
+    // Global "core.day.start" and "core.day.end".
+    static int DayStartHour() { return 8; }
+    static int DayEndHour() { return 18; }
+    // How far from the wished position a spawned object may be placed.
+    static float SpawnRadius() { return 500.0f; }
+    // How far OECoreUnstuck looks for free room.
+    static float UnstuckRadius() { return 2000.0f; }
+};
+// <<< OECore helper: config/OECoreConfig
+// >>> OECore helper: util/OECoreLog
+// requires: config/OECoreConfig
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Every line starts with "OECore", the level and a tag, so it is easy to find in
+// the log. Build longer texts with snprintf first.
+class OECoreLog
+{
+public:
+    static bool IsDebug() { return OEData::GetGlobalBool("core.debug", OECoreConfig::DebugEnabled()); }
+    static void SetDebug(bool on) { OEData::SetGlobalBool("core.debug", on); }
+
+    static void Error(const char* tag, const char* text) { System::Log("OECore ERROR [%s] %s", tag, text); }
+    static void Warn(const char* tag, const char* text) { System::Log("OECore WARN [%s] %s", tag, text); }
+    static void Info(const char* tag, const char* text) { System::Log("OECore INFO [%s] %s", tag, text); }
+    static void Debug(const char* tag, const char* text)
+    {
+        if (IsDebug()) System::Log("OECore DEBUG [%s] %s", tag, text);
+    }
+
+    // True the first time this key is asked for in a game. It writes, so never
+    // call it in CheckPossible or CheckTarget. Use fixed keys, not ever new ones.
+    static bool First(const char* key)
+    {
+        char full[128];
+        snprintf(full, 128, "core.internal.once.%s", key);
+        if (OEData::GetGlobalBool(full, false)) return false;
+        OEData::SetGlobalBool(full, true);
+        return true;
+    }
+};
+// <<< OECore helper: util/OECoreLog
+// >>> OECore helper: util/OECoreSpawn
+// requires: util/OECoreLog
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Creating and moving objects so that they do not end up inside each other.
+class OECoreSpawn
+{
+public:
+    // Moves `obj` to the free spot nearest to `wanted` within `radius` and shows
+    // it. False, and nothing changed, when there is no room or no object.
+    static bool Place(GameObject* obj, Vector wanted, float radius)
+    {
+        if (obj == NULL || !obj->IsValid()) return false;
+        Vector spot = wanted;
+        if (!Game::FindFreePosition(obj, spot, radius)) return false;
+        obj->SetPosition(spot);
+        if (obj->IsHidden()) obj->Show();
+        return true;
+    }
+
+    // Puts a newly made object near `wanted`. Without free room it goes exactly
+    // there, with a warning. False when the object was not made.
+    static bool PlaceNew(GameObject* obj, const char* prototype, Vector wanted, float radius)
+    {
+        if (obj == NULL || !obj->IsValid()) {
+            OECoreLog::Error("spawn", prototype);
+            return false;
+        }
+        if (!Place(obj, wanted, radius)) {
+            obj->SetPosition(wanted);
+            OECoreLog::Warn("spawn", "no free room for a new object");
+        }
+        return true;
+    }
+
+    // Each returns an invalid object (check IsValid) when the prototype fails.
+    static Vehicle NewVehicle(const char* prototype, const char* name, Vector wanted, float radius)
+    {
+        Vehicle v = Game::CreateVehicle(prototype, name);
+        PlaceNew(&v, prototype, wanted, radius);
+        return v;
+    }
+
+    static Person NewPerson(const char* prototype, const char* name, Vector wanted, float radius)
+    {
+        Person p = Game::CreatePerson(prototype, name);
+        PlaceNew(&p, prototype, wanted, radius);
+        return p;
+    }
+
+    static GameObject NewObject(const char* prototype, const char* name, Vector wanted, float radius)
+    {
+        GameObject g = Game::CreateObject(prototype, name);
+        PlaceNew(&g, prototype, wanted, radius);
+        return g;
+    }
+};
+// <<< OECore helper: util/OECoreSpawn
+
+object OECoreUnstuck : CommandScript
+{
+    OECoreUnstuck() { SetIcon("aim"); }
+
+    bool CheckTarget(GameObject *Caller, Actor *Target, int childID) { return true; }
+
+    void PushActions(GameObject *Caller, Actor *Target, int childID)
+    {
+        if (Caller == NULL || !Caller->IsValid()) return;
+        if (Caller->IsHidden()) Caller->Show();
+        if (!OECoreSpawn::Place(Caller, Caller->GetPosition(), OECoreConfig::UnstuckRadius())) {
+            OECoreLog::Warn("unstuck", Caller->GetName());
+        }
+    }
+};

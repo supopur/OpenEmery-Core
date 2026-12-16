@@ -1,0 +1,38 @@
+// OECore util/OECoreCheck (do not edit)
+// SPDX-License-Identifier: MIT-0
+
+// >>> OECore helper: util/OECoreCheck
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Conditions many commands ask. All of them only read, so they are safe in
+// CheckPossible and CheckTarget.
+class OECoreCheck
+{
+public:
+    // The player clicked the unit that was given the order.
+    static bool IsSelf(GameObject* caller, Actor* target)
+    {
+        if (caller == NULL || target == NULL || !target->IsValid()) return false;
+        return caller->GetID() == target->GetID();
+    }
+
+    // A person who is alive, not injured and not arrested.
+    static bool CanAct(GameObject* unit)
+    {
+        if (unit == NULL || !unit->IsValid()) return false;
+        Person p(unit);
+        if (!p.IsValid()) return false;
+        return !p.IsInjured() && !p.IsDead() && !p.IsArrested();
+    }
+
+    // Able to act and free for a new task: carries nothing, is not linked to
+    // anyone, escorts nobody, and is not inside a house or vehicle.
+    static bool HandsFree(GameObject* unit)
+    {
+        if (!CanAct(unit)) return false;
+        Person p(unit);
+        if (p.IsCarryingAnything() || p.IsLinkedWithPerson()) return false;
+        if (p.GetArrestedID() != -1) return false;
+        return p.GetEnteredHouseID() == -1 && p.GetEnteredCarID() == -1;
+    }
+};
+// <<< OECore helper: util/OECoreCheck

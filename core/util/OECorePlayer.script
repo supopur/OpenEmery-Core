@@ -1,0 +1,25 @@
+// OECore util/OECorePlayer (do not edit)
+// SPDX-License-Identifier: MIT-0
+
+// >>> OECore helper: util/OECorePlayer
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Players are numbered from 1; the host, and the single player, is 1.
+class OECorePlayer
+{
+public:
+    // Who gave the order (PushActions) or is looking (CheckPossible,
+    // CheckTarget). In code that runs later nobody asked, and it is the host.
+    static int Issuer() { return OEData::GetLocalPlayer(); }
+
+    // Who owns the object; 0 for nobody.
+    static int Owner(GameObject* obj)
+    {
+        if (obj == NULL || !obj->IsValid()) return 0;
+        return obj->GetPlayerMP();
+    }
+
+    // Call in PushActions, so that queued commands can still ask who ordered.
+    static void RememberIssuer(GameObject* unit) { OEData::SetInt(unit, "core.issuer", Issuer()); }
+    static int RememberedIssuer(GameObject* unit) { return OEData::GetInt(unit, "core.issuer", 1); }
+};
+// <<< OECore helper: util/OECorePlayer

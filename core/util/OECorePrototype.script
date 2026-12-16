@@ -1,0 +1,21 @@
+// OECore util/OECorePrototype (do not edit)
+// SPDX-License-Identifier: MIT-0
+
+// >>> OECore helper: util/OECorePrototype
+// OECore (MIT-0). Do not edit this copy; see core/util.
+class OECorePrototype
+{
+public:
+    // Changes the object's prototype unless it has that one already (the file
+    // name is compared exactly). OEData values stay with the object; its commands
+    // become those of the new prototype, so assign any extra ones again. True when
+    // a change was asked for.
+    static bool Swap(GameObject* obj, const char* prototype)
+    {
+        if (obj == NULL || !obj->IsValid()) return false;
+        if (StrCompare(obj->GetPrototypeFileName(), prototype) == 0) return false;
+        obj->ChangePrototype(prototype);
+        return true;
+    }
+};
+// <<< OECore helper: util/OECorePrototype

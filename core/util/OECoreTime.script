@@ -1,0 +1,32 @@
+// OECore util/OECoreTime (do not edit)
+// SPDX-License-Identifier: MIT-0
+
+// >>> OECore helper: util/OECoreTime
+// requires: config/OECoreConfig
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// The game clock. TODO(E5): add timers on OETimer; until then this only reads.
+class OECoreTime
+{
+public:
+    static int Hour()
+    {
+        int h, m, s;
+        Game::GetTime(h, m, s);
+        return h;
+    }
+
+    // From `from` o'clock up to, not including, `to`; also across midnight.
+    static bool HourBetween(int from, int to)
+    {
+        int h = Hour();
+        if (from <= to) return h >= from && h < to;
+        return h >= from || h < to;
+    }
+
+    static bool IsDay()
+    {
+        return HourBetween(OEData::GetGlobalInt("core.day.start", OECoreConfig::DayStartHour()),
+                           OEData::GetGlobalInt("core.day.end", OECoreConfig::DayEndHour()));
+    }
+};
+// <<< OECore helper: util/OECoreTime

@@ -1,0 +1,25 @@
+// OECore config/OECoreConfig (edit here)
+// SPDX-License-Identifier: MIT-0
+//
+// The settings of the helpers. Change the values here, then run
+// tools/oecore_sync.py on your scripts to copy the block into every script that
+// uses it. A running game can override some of them with a global OEData value;
+// the key is named at the setting.
+
+// >>> OECore helper: config/OECoreConfig
+// OECore settings (MIT-0). Edit config/OECoreConfig.script, not this copy.
+class OECoreConfig
+{
+public:
+    // Debug messages in the log. Global "core.debug"; the command OECoreDebug toggles it.
+    static bool DebugEnabled() { return false; }
+    // Day lasts from DayStartHour up to, not including, DayEndHour (game clock).
+    // Global "core.day.start" and "core.day.end".
+    static int DayStartHour() { return 8; }
+    static int DayEndHour() { return 18; }
+    // How far from the wished position a spawned object may be placed.
+    static float SpawnRadius() { return 500.0f; }
+    // How far OECoreUnstuck looks for free room.
+    static float UnstuckRadius() { return 2000.0f; }
+};
+// <<< OECore helper: config/OECoreConfig

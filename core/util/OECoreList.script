@@ -1,0 +1,99 @@
+// OECore util/OECoreList (do not edit)
+// SPDX-License-Identifier: MIT-0
+
+// >>> OECore helper: util/OECoreList
+// requires: util/OECoreLog
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// A named list of objects for the whole game, kept in the global store. It
+// replaces marker commands and searching all objects by name. Deleted objects
+// leave the list by themselves. Add and Remove write: not in CheckPossible or
+// CheckTarget. A list name is short, such as "stations".
+// TODO(E3): replace with OETags when it exists.
+class OECoreList
+{
+public:
+    static int Capacity() { return 128; }
+
+    static bool Add(const char* list, GameObject* obj)
+    {
+        if (obj == NULL || !obj->IsValid()) return false;
+        char key[128];
+        int used = Used(list);
+        int hole = -1;
+        for (int i = 0; i < used; i++) {
+            GameObject* other = Slot(list, i);
+            if (other == NULL) {
+                if (hole < 0) hole = i;
+            } else if (other->GetID() == obj->GetID()) {
+                return true;
+            }
+        }
+        if (hole < 0) {
+            if (used >= Capacity()) {
+                OECoreLog::Error("list", list);
+                return false;
+            }
+            hole = used;
+            snprintf(key, 128, "core.list.%s.used", list);
+            OEData::SetGlobalInt(key, used + 1);
+        }
+        snprintf(key, 128, "core.list.%s.%i", list, hole);
+        OEData::SetGlobalObject(key, obj);
+        return true;
+    }
+
+    static void Remove(const char* list, GameObject* obj)
+    {
+        if (obj == NULL || !obj->IsValid()) return;
+        char key[128];
+        int used = Used(list);
+        for (int i = 0; i < used; i++) {
+            GameObject* other = Slot(list, i);
+            if (other != NULL && other->GetID() == obj->GetID()) {
+                snprintf(key, 128, "core.list.%s.%i", list, i);
+                OEData::RemoveGlobalKey(key);
+            }
+        }
+    }
+
+    static int Count(const char* list)
+    {
+        int used = Used(list);
+        int n = 0;
+        for (int i = 0; i < used; i++) {
+            if (Slot(list, i) != NULL) n++;
+        }
+        return n;
+    }
+
+    // The index-th object of the list, or NULL. Copy it at once:
+    // GameObject g(OECoreList::Get("stations", i));
+    static GameObject* Get(const char* list, int index)
+    {
+        int used = Used(list);
+        int n = 0;
+        for (int i = 0; i < used; i++) {
+            GameObject* obj = Slot(list, i);
+            if (obj == NULL) continue;
+            if (n == index) return obj;
+            n++;
+        }
+        return NULL;
+    }
+
+    // Internal.
+    static int Used(const char* list)
+    {
+        char key[128];
+        snprintf(key, 128, "core.list.%s.used", list);
+        return OEData::GetGlobalInt(key, 0);
+    }
+
+    static GameObject* Slot(const char* list, int i)
+    {
+        char key[128];
+        snprintf(key, 128, "core.list.%s.%i", list, i);
+        return OEData::GetGlobalObject(key);
+    }
+};
+// <<< OECore helper: util/OECoreList

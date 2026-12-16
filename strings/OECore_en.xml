@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT-0 -->
+<strings>
+<string name="core.debug.on">OECore: debug messages on</string>
+<string name="core.debug.off">OECore: debug messages off</string>
+</strings>
