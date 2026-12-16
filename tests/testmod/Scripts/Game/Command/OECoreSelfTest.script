@@ -1,0 +1,517 @@
+// SPDX-License-Identifier: MIT-0
+//
+// Test command: calls every OECore helper once, so that loading and running the
+// test mod shows that they parse. Not part of the bundle a mod copies.
+
+// >>> OECore helper: config/OECoreConfig
+// OECore settings (MIT-0). Edit config/OECoreConfig.script, not this copy.
+class OECoreConfig
+{
+public:
+    // Debug messages in the log. Global "core.debug"; the command OECoreDebug toggles it.
+    static bool DebugEnabled() { return false; }
+    // Day lasts from DayStartHour up to, not including, DayEndHour (game clock).
+    // Global "core.day.start" and "core.day.end".
+    static int DayStartHour() { return 8; }
+    static int DayEndHour() { return 18; }
+    // How far from the wished position a spawned object may be placed.
+    static float SpawnRadius() { return 500.0f; }
+    // How far OECoreUnstuck looks for free room.
+    static float UnstuckRadius() { return 2000.0f; }
+};
+// <<< OECore helper: config/OECoreConfig
+// >>> OECore helper: util/OECoreVersion
+// OECore (MIT-0). Do not edit this copy; see core/util.
+class OECoreVersion
+{
+public:
+    static const char* Text() { return "0.1.0"; }
+    static int Major() { return 0; }
+    static int Minor() { return 1; }
+};
+// <<< OECore helper: util/OECoreVersion
+// >>> OECore helper: util/OECoreLog
+// requires: config/OECoreConfig
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Every line starts with "OECore", the level and a tag, so it is easy to find in
+// the log. Build longer texts with snprintf first.
+class OECoreLog
+{
+public:
+    static bool IsDebug() { return OEData::GetGlobalBool("core.debug", OECoreConfig::DebugEnabled()); }
+    static void SetDebug(bool on) { OEData::SetGlobalBool("core.debug", on); }
+
+    static void Error(const char* tag, const char* text) { System::Log("OECore ERROR [%s] %s", tag, text); }
+    static void Warn(const char* tag, const char* text) { System::Log("OECore WARN [%s] %s", tag, text); }
+    static void Info(const char* tag, const char* text) { System::Log("OECore INFO [%s] %s", tag, text); }
+    static void Debug(const char* tag, const char* text)
+    {
+        if (IsDebug()) System::Log("OECore DEBUG [%s] %s", tag, text);
+    }
+
+    // True the first time this key is asked for in a game. It writes, so never
+    // call it in CheckPossible or CheckTarget. Use fixed keys, not ever new ones.
+    static bool First(const char* key)
+    {
+        char full[128];
+        snprintf(full, 128, "core.internal.once.%s", key);
+        if (OEData::GetGlobalBool(full, false)) return false;
+        OEData::SetGlobalBool(full, true);
+        return true;
+    }
+};
+// <<< OECore helper: util/OECoreLog
+// >>> OECore helper: util/OECoreText
+// requires: util/OECoreLog
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Player text comes from the string tables, never from the code. Texts longer
+// than the buffer are cut.
+class OECoreText
+{
+public:
+    // The string `key`, or the key itself when no table has it. False then.
+    static bool Get(const char* key, char* out, int size)
+    {
+        if (Game::GetGameString(key, out, size)) return true;
+        OECoreLog::Debug("text", key);
+        return false;
+    }
+
+    // The string `key` with {1}, {2} and {3} replaced by a, b and c.
+    static void Format(const char* key, char* out, int size, const char* a = "", const char* b = "",
+                       const char* c = "")
+    {
+        if (size <= 0) return;
+        char text[512];
+        Get(key, text, 512);
+        int n = 0;
+        for (int i = 0; text[i] != 0 && n < size - 1; i++) {
+            if (text[i] == '{' && text[i + 1] >= '1' && text[i + 1] <= '3' && text[i + 2] == '}') {
+                const char* arg = a;
+                if (text[i + 1] == '2') arg = b;
+                if (text[i + 1] == '3') arg = c;
+                for (int j = 0; arg[j] != 0 && n < size - 1; j++) out[n++] = arg[j];
+                i += 2;
+            } else {
+                out[n++] = text[i];
+            }
+        }
+        out[n] = 0;
+    }
+
+    // A ticker line for the owner of `about`; nobody sees it without one.
+    static void Ticker(GameObject* about, const char* key)
+    {
+        char text[512];
+        Get(key, text, 512);
+        ScriptInterface::ShowMessageTickerTextForSinglePlayer(about, text, 1.0f, 1.0f, 1.0f);
+    }
+
+    // The same with arguments (see Format).
+    static void TickerFormat(GameObject* about, const char* key, const char* a, const char* b = "",
+                             const char* c = "")
+    {
+        char text[512];
+        Format(key, text, 512, a, b, c);
+        ScriptInterface::ShowMessageTickerTextForSinglePlayer(about, text, 1.0f, 1.0f, 1.0f);
+    }
+
+    // A ticker line for every player.
+    static void TickerForAll(const char* key)
+    {
+        char text[512];
+        Get(key, text, 512);
+        ScriptInterface::ShowMessageTickerTextForAll(text, 1.0f, 1.0f, 1.0f);
+    }
+};
+// <<< OECore helper: util/OECoreText
+// >>> OECore helper: util/OECoreRandom
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Random picks that are safe with empty lists. Math::rand() writes nothing, but
+// its result differs on every call: do not use it where a button must be stable.
+class OECoreRandom
+{
+public:
+    // 0 .. count-1, or -1 when there is nothing to pick.
+    static int Index(int count)
+    {
+        if (count <= 0) return -1;
+        return Math::rand() % count;
+    }
+
+    // low .. high, both included.
+    static int Between(int low, int high)
+    {
+        if (high <= low) return low;
+        return low + Math::rand() % (high - low + 1);
+    }
+
+    static bool Chance(int percent) { return Math::rand() % 100 < percent; }
+
+    // One of the numbered game strings "<list>0" .. "<list>N-1", where the string
+    // "<list>" holds N. False, and `out` empty, when the list is missing or empty.
+    static bool FromStrings(const char* list, char* out, int size)
+    {
+        if (size <= 0) return false;
+        out[0] = 0;
+        char count[32];
+        if (!Game::GetGameString(list, count, 32)) return false;
+        int index = Index(Math::atoi(count));
+        if (index < 0) return false;
+        char key[128];
+        snprintf(key, 128, "%s%i", list, index);
+        if (!Game::GetGameString(key, out, size)) {
+            out[0] = 0;
+            return false;
+        }
+        return true;
+    }
+};
+// <<< OECore helper: util/OECoreRandom
+// >>> OECore helper: util/OECoreSpawn
+// requires: util/OECoreLog
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Creating and moving objects so that they do not end up inside each other.
+class OECoreSpawn
+{
+public:
+    // Moves `obj` to the free spot nearest to `wanted` within `radius` and shows
+    // it. False, and nothing changed, when there is no room or no object.
+    static bool Place(GameObject* obj, Vector wanted, float radius)
+    {
+        if (obj == NULL || !obj->IsValid()) return false;
+        Vector spot = wanted;
+        if (!Game::FindFreePosition(obj, spot, radius)) return false;
+        obj->SetPosition(spot);
+        if (obj->IsHidden()) obj->Show();
+        return true;
+    }
+
+    // Puts a newly made object near `wanted`. Without free room it goes exactly
+    // there, with a warning. False when the object was not made.
+    static bool PlaceNew(GameObject* obj, const char* prototype, Vector wanted, float radius)
+    {
+        if (obj == NULL || !obj->IsValid()) {
+            OECoreLog::Error("spawn", prototype);
+            return false;
+        }
+        if (!Place(obj, wanted, radius)) {
+            obj->SetPosition(wanted);
+            OECoreLog::Warn("spawn", "no free room for a new object");
+        }
+        return true;
+    }
+
+    // Each returns an invalid object (check IsValid) when the prototype fails.
+    static Vehicle NewVehicle(const char* prototype, const char* name, Vector wanted, float radius)
+    {
+        Vehicle v = Game::CreateVehicle(prototype, name);
+        PlaceNew(&v, prototype, wanted, radius);
+        return v;
+    }
+
+    static Person NewPerson(const char* prototype, const char* name, Vector wanted, float radius)
+    {
+        Person p = Game::CreatePerson(prototype, name);
+        PlaceNew(&p, prototype, wanted, radius);
+        return p;
+    }
+
+    static GameObject NewObject(const char* prototype, const char* name, Vector wanted, float radius)
+    {
+        GameObject g = Game::CreateObject(prototype, name);
+        PlaceNew(&g, prototype, wanted, radius);
+        return g;
+    }
+};
+// <<< OECore helper: util/OECoreSpawn
+// >>> OECore helper: util/OECorePrototype
+// OECore (MIT-0). Do not edit this copy; see core/util.
+class OECorePrototype
+{
+public:
+    // Changes the object's prototype unless it has that one already (the file
+    // name is compared exactly). OEData values stay with the object; its commands
+    // become those of the new prototype, so assign any extra ones again. True when
+    // a change was asked for.
+    static bool Swap(GameObject* obj, const char* prototype)
+    {
+        if (obj == NULL || !obj->IsValid()) return false;
+        if (StrCompare(obj->GetPrototypeFileName(), prototype) == 0) return false;
+        obj->ChangePrototype(prototype);
+        return true;
+    }
+};
+// <<< OECore helper: util/OECorePrototype
+// >>> OECore helper: util/OECoreTime
+// requires: config/OECoreConfig
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// The game clock. TODO(E5): add timers on OETimer; until then this only reads.
+class OECoreTime
+{
+public:
+    static int Hour()
+    {
+        int h, m, s;
+        Game::GetTime(h, m, s);
+        return h;
+    }
+
+    // From `from` o'clock up to, not including, `to`; also across midnight.
+    static bool HourBetween(int from, int to)
+    {
+        int h = Hour();
+        if (from <= to) return h >= from && h < to;
+        return h >= from || h < to;
+    }
+
+    static bool IsDay()
+    {
+        return HourBetween(OEData::GetGlobalInt("core.day.start", OECoreConfig::DayStartHour()),
+                           OEData::GetGlobalInt("core.day.end", OECoreConfig::DayEndHour()));
+    }
+};
+// <<< OECore helper: util/OECoreTime
+// >>> OECore helper: util/OECorePlayer
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Players are numbered from 1; the host, and the single player, is 1.
+class OECorePlayer
+{
+public:
+    // Who gave the order (PushActions) or is looking (CheckPossible,
+    // CheckTarget). In code that runs later nobody asked, and it is the host.
+    static int Issuer() { return OEData::GetLocalPlayer(); }
+
+    // Who owns the object; 0 for nobody.
+    static int Owner(GameObject* obj)
+    {
+        if (obj == NULL || !obj->IsValid()) return 0;
+        return obj->GetPlayerMP();
+    }
+
+    // Call in PushActions, so that queued commands can still ask who ordered.
+    static void RememberIssuer(GameObject* unit) { OEData::SetInt(unit, "core.issuer", Issuer()); }
+    static int RememberedIssuer(GameObject* unit) { return OEData::GetInt(unit, "core.issuer", 1); }
+};
+// <<< OECore helper: util/OECorePlayer
+// >>> OECore helper: util/OECoreCheck
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Conditions many commands ask. All of them only read, so they are safe in
+// CheckPossible and CheckTarget.
+class OECoreCheck
+{
+public:
+    // The player clicked the unit that was given the order.
+    static bool IsSelf(GameObject* caller, Actor* target)
+    {
+        if (caller == NULL || target == NULL || !target->IsValid()) return false;
+        return caller->GetID() == target->GetID();
+    }
+
+    // A person who is alive, not injured and not arrested.
+    static bool CanAct(GameObject* unit)
+    {
+        if (unit == NULL || !unit->IsValid()) return false;
+        Person p(unit);
+        if (!p.IsValid()) return false;
+        return !p.IsInjured() && !p.IsDead() && !p.IsArrested();
+    }
+
+    // Able to act and free for a new task: carries nothing, is not linked to
+    // anyone, escorts nobody, and is not inside a house or vehicle.
+    static bool HandsFree(GameObject* unit)
+    {
+        if (!CanAct(unit)) return false;
+        Person p(unit);
+        if (p.IsCarryingAnything() || p.IsLinkedWithPerson()) return false;
+        if (p.GetArrestedID() != -1) return false;
+        return p.GetEnteredHouseID() == -1 && p.GetEnteredCarID() == -1;
+    }
+};
+// <<< OECore helper: util/OECoreCheck
+// >>> OECore helper: util/OECoreList
+// requires: util/OECoreLog
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// A named list of objects for the whole game, kept in the global store. It
+// replaces marker commands and searching all objects by name. Deleted objects
+// leave the list by themselves. Add and Remove write: not in CheckPossible or
+// CheckTarget. A list name is short, such as "stations".
+// TODO(E3): replace with OETags when it exists.
+class OECoreList
+{
+public:
+    static int Capacity() { return 128; }
+
+    static bool Add(const char* list, GameObject* obj)
+    {
+        if (obj == NULL || !obj->IsValid()) return false;
+        char key[128];
+        int used = Used(list);
+        int hole = -1;
+        for (int i = 0; i < used; i++) {
+            GameObject* other = Slot(list, i);
+            if (other == NULL) {
+                if (hole < 0) hole = i;
+            } else if (other->GetID() == obj->GetID()) {
+                return true;
+            }
+        }
+        if (hole < 0) {
+            if (used >= Capacity()) {
+                OECoreLog::Error("list", list);
+                return false;
+            }
+            hole = used;
+            snprintf(key, 128, "core.list.%s.used", list);
+            OEData::SetGlobalInt(key, used + 1);
+        }
+        snprintf(key, 128, "core.list.%s.%i", list, hole);
+        OEData::SetGlobalObject(key, obj);
+        return true;
+    }
+
+    static void Remove(const char* list, GameObject* obj)
+    {
+        if (obj == NULL || !obj->IsValid()) return;
+        char key[128];
+        int used = Used(list);
+        for (int i = 0; i < used; i++) {
+            GameObject* other = Slot(list, i);
+            if (other != NULL && other->GetID() == obj->GetID()) {
+                snprintf(key, 128, "core.list.%s.%i", list, i);
+                OEData::RemoveGlobalKey(key);
+            }
+        }
+    }
+
+    static int Count(const char* list)
+    {
+        int used = Used(list);
+        int n = 0;
+        for (int i = 0; i < used; i++) {
+            if (Slot(list, i) != NULL) n++;
+        }
+        return n;
+    }
+
+    // The index-th object of the list, or NULL. Copy it at once:
+    // GameObject g(OECoreList::Get("stations", i));
+    static GameObject* Get(const char* list, int index)
+    {
+        int used = Used(list);
+        int n = 0;
+        for (int i = 0; i < used; i++) {
+            GameObject* obj = Slot(list, i);
+            if (obj == NULL) continue;
+            if (n == index) return obj;
+            n++;
+        }
+        return NULL;
+    }
+
+    // Internal.
+    static int Used(const char* list)
+    {
+        char key[128];
+        snprintf(key, 128, "core.list.%s.used", list);
+        return OEData::GetGlobalInt(key, 0);
+    }
+
+    static GameObject* Slot(const char* list, int i)
+    {
+        char key[128];
+        snprintf(key, 128, "core.list.%s.%i", list, i);
+        return OEData::GetGlobalObject(key);
+    }
+};
+// <<< OECore helper: util/OECoreList
+// >>> OECore helper: util/OECoreRotation
+// OECore (MIT-0). Do not edit this copy; see core/util.
+class OECoreRotation
+{
+public:
+    // Gives `obj` the rotation of `like`, turned by `degrees` around the vertical
+    // axis. `obj` and `like` may be the same object.
+    static void CopyTurned(GameObject* obj, GameObject* like, float degrees)
+    {
+        if (obj == NULL || !obj->IsValid()) return;
+        if (like == NULL || !like->IsValid()) return;
+        float base[9];
+        float turned[9];
+        like->GetRotation(base[0], base[1], base[2], base[3], base[4], base[5], base[6], base[7], base[8]);
+        Math::EulerToMatrix(degrees, 0.0f, 0.0f, turned);
+        Math::MultiplyMatrices(turned, base);
+        obj->SetRotation(turned[0], turned[1], turned[2], turned[3], turned[4], turned[5], turned[6], turned[7],
+                         turned[8]);
+    }
+};
+// <<< OECore helper: util/OECoreRotation
+
+object OECoreSelfTest : CommandScript
+{
+    OECoreSelfTest() { SetRestrictions(RESTRICT_SELFEXECUTE); }
+
+    bool CheckPossible(GameObject *Caller)
+    {
+        return OECoreCheck::HandsFree(Caller) || OECoreCheck::CanAct(Caller) || OECoreTime::IsDay();
+    }
+
+    bool CheckTarget(GameObject *Caller, Actor *Target, int childID)
+    {
+        return OECoreCheck::IsSelf(Caller, Target);
+    }
+
+    void PushActions(GameObject *Caller, Actor *Target, int childID)
+    {
+        char text[256];
+        char name[128];
+
+        OECoreLog::Info("selftest", OECoreVersion::Text());
+        OECoreLog::Error("selftest", "error line");
+        OECoreLog::Warn("selftest", "warning line");
+        OECoreLog::SetDebug(true);
+        OECoreLog::Debug("selftest", "debug line");
+        if (OECoreLog::First("selftest")) OECoreLog::Info("selftest", "first");
+        System::Log("version %i.%i", OECoreVersion::Major(), OECoreVersion::Minor());
+
+        OECoreText::Get("core.debug.on", text, 256);
+        OECoreText::Format("core.debug.on", text, 256, "a", "b", "c");
+        OECoreText::Format("{1} and {2}{3} {4}", text, 256, "one", "two");
+        System::Log("format: %s", text);
+        OECoreText::Ticker(Caller, "core.debug.on");
+        OECoreText::TickerFormat(Caller, "core.debug.off", "a");
+        OECoreText::TickerForAll("core.debug.off");
+
+        System::Log("random %i %i %i %i", OECoreRandom::Index(0), OECoreRandom::Index(3),
+                    OECoreRandom::Between(2, 5), OECoreRandom::Chance(50));
+        OECoreRandom::FromStrings("core.selftest.list", name, 128);
+
+        GameObject g(Caller);
+        OECoreSpawn::Place(&g, Vector(0.0f, 0.0f, 0.0f), 100.0f);
+        OECoreSpawn::PlaceNew(&g, "none", Vector(0.0f, 0.0f, 0.0f), 100.0f);
+        Vehicle v = OECoreSpawn::NewVehicle("mod:none.e4p", "v", Vector(0.0f, 0.0f, 0.0f), 100.0f);
+        Person p = OECoreSpawn::NewPerson("mod:none.e4p", "p", Vector(0.0f, 0.0f, 0.0f), 100.0f);
+        GameObject o = OECoreSpawn::NewObject("mod:none.e4p", "o", Vector(0.0f, 0.0f, 0.0f), 100.0f);
+        System::Log("spawned %i %i %i", v.IsValid(), p.IsValid(), o.IsValid());
+
+        OECorePrototype::Swap(&g, "mod:none.e4p");
+
+        System::Log("time %i %i %i", OECoreTime::Hour(), OECoreTime::HourBetween(22, 6), OECoreTime::IsDay());
+
+        OECorePlayer::RememberIssuer(&g);
+        System::Log("player %i %i %i", OECorePlayer::Issuer(), OECorePlayer::Owner(&g),
+                    OECorePlayer::RememberedIssuer(&g));
+
+        OECoreList::Add("selftest", &g);
+        OECoreList::Remove("selftest", &g);
+        GameObject first(OECoreList::Get("selftest", 0));
+        System::Log("list %i %i %i", OECoreList::Count("selftest"), OECoreList::Used("selftest"),
+                    first.IsValid());
+
+        OECoreRotation::CopyTurned(&g, &g, 90.0f);
+
+        Game::ExecuteCommand("OECoreUnstuck", Caller);
+        Caller->PushActionExecuteCommand(ACTION_APPEND, "OECoreDebug", Caller);
+        OECoreLog::Info("selftest", "done");
+    }
+};
