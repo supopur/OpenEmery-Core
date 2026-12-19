@@ -25,6 +25,8 @@ vehicle to disable yielding for it. A native ResponseBlocked event triggers one
 attention signal per blockage. On lights alone, positive `attention_seconds` plays
 a timed burst of the normal siren. Set this to 0 for horn-only operation.
 When already running a siren, the vehicle plays the configured `horn` once.
-Supply a WAV at `tests/AUBMP-OECore/Audio/FX/airhorn.wav` or change the path.
+Set `horn` and `horn_interrupts` on each `[[fleet]]` unit. Omitted values inherit
+from its `[[vehicles]]` prototype. An empty path disables that unit's horn.
+The playground HLF looks for `Audio/FX/car sounds/1_HLF_1/airhorn.wav` in the mod.
 Missing audio is skipped. With `horn_interrupts = true` the loop is muted until
 the horn ends. Set false to mix both sounds. No repeating timer polls the vehicle.

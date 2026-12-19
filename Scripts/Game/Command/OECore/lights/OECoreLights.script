@@ -199,14 +199,18 @@ object OECoreResponse : CommandScript
                 return;
             }
         }
-        const char* path = OEConfig::RowString("vehicles", row, "horn", "");
+        // Fleet IDs are unique even when several units share one prototype.
+        int unit = OEConfig::FindRow("fleet", v->GetName());
+        const char* fallback = OEConfig::RowString("vehicles", row, "horn", "");
+        const char* path = OEConfig::RowString("fleet", unit, "horn", fallback);
         if (path[0] == 0) return;
         int horn = Audio::PlaySample3D(path, v->GetPosition(), false);
         if (horn <= 0) return;
         v->AttachSound(horn);
         OEData::SetInt(v, "core.horn", horn);
         int siren = OEData::GetInt(v, "core.siren", 0);
-        if (siren > 0 && OEConfig::RowBool("vehicles", row, "horn_interrupts", true))
+        bool interrupts = OEConfig::RowBool("vehicles", row, "horn_interrupts", true);
+        if (siren > 0 && OEConfig::RowBool("fleet", unit, "horn_interrupts", interrupts))
             Audio::SetVolume(siren, 0.0f);
     }
 };

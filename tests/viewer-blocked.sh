@@ -11,7 +11,7 @@ echo "OECore response artifacts in $out"
 cp -al "$root/tests/AUBMP-OECore" "$out/mod"
 trap 'rm -rf "$out/mod"' EXIT
 # An existing short WAV exercises the one-shot channel only in the test copy.
-sed -i "s|FX/airhorn.wav|FX/Fuchsburg/AUF.wav|" "$out/mod/Config/oetables.toml"
+sed -i "s|FX/car sounds/1_HLF_1/airhorn.wav|FX/Fuchsburg/AUF.wav|" "$out/mod/Config/oetables.toml"
 mission="$out/mod/Scripts/Game/Mission/fp_freeplay.script"
 sed -i '/GameObjectList fleet =/a\        if (fleet.GetNumObjects() > 0) OETimer::After(0.5f, "PlaceTraffic", fleet.GetObject(0));' "$mission"
 cat "$root/tests/blocked_probe.script" >>"$mission"

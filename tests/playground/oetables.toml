@@ -12,6 +12,8 @@ vehicle = "mod:Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.e4p"
 crew = "mod:Prototypes/Persons/01 Feuerwehr Auenburg/FWM.e4p"
 seats = 2
 alarmed = true
+horn = "mod:Audio/FX/car sounds/1_HLF_1/airhorn.wav"
+horn_interrupts = true
 
 [[vehicles]]
 id = "mod:Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.e4p"
@@ -24,8 +26,6 @@ response_distance = 800.0
 approach_distance = 400.0
 yield_traffic = true
 attention_seconds = 3.0
-horn = "mod:Audio/FX/airhorn.wav"
-horn_interrupts = true
 siren = "mod:Audio/FX/car sounds/1_HLF_1/siren.wav"
 scba = 2
 
