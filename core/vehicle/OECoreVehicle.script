@@ -106,6 +106,10 @@ public:
         if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
             veh.AssignCommand("OECoreAdvisor");
         Game::ExecuteCommand("OECoreResponse", &veh, &veh);
+        if (OEConfig::RowBool("vehicles", row, "compartment_menu", false))
+            veh.AssignCommand("OECoreCompartments");
+        const char* mast = OEConfig::RowString("vehicles", row, "mast", "");
+        if (mast[0] != 0) veh.AssignCommand("OECoreMast");
         veh.AssignCommand("OECoreMount");
         veh.AssignCommand("OECoreDismount");
         const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");

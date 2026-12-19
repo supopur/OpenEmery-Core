@@ -35,4 +35,8 @@
 <string name="OECoreReturnEquipment">Return equipment</string>
 <string name="OECoreDrill">Place smoking training car</string>
 <string name="OECoreDrillIgnite">Ignite training car</string>
+<string name="OECoreCompartments">Compartments and equipment</string>
+<string name="OECoreGenerator">Start or stop generator</string>
+<string name="OECoreMast">Raise or lower light mast</string>
+<string name="OECoreMastAim">Aim floodlights</string>
 </strings>

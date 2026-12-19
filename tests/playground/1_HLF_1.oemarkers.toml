@@ -1,0 +1,60 @@
+schema = 1
+
+[[marker]]
+name = "G1"
+door = "G_1"
+x = -35.778809
+y = 82.421997
+z = -9.498657
+yaw = -90
+
+[[marker]]
+name = "G3"
+door = "G_3"
+x = -100.162964
+y = 84.87915
+z = -9.498657
+yaw = -90
+
+[[marker]]
+name = "G5"
+door = "G_5"
+x = -158.26062
+y = 84.144165
+z = -9.498657
+yaw = -90
+[marker.equipment]
+extinguisher = 2
+firehose = 2
+
+[[marker]]
+name = "GR"
+door = "G_R"
+x = -198.439331
+y = -4.255493
+z = -9.498657
+yaw = 0
+
+[[marker]]
+name = "G6"
+door = "G_6"
+x = -150.209473
+y = -82.508606
+z = -9.498657
+yaw = 90
+
+[[marker]]
+name = "G4"
+door = "G_4"
+x = -92.951538
+y = -85.620728
+z = -9.498657
+yaw = 90
+
+[[marker]]
+name = "G2"
+door = "G_2"
+x = -23.717407
+y = -86.556152
+z = -9.498657
+yaw = 90

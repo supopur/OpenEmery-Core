@@ -235,12 +235,22 @@ public:
 
     static void Inventory(GameObject* v)
     {
+        for (int marker = 0; marker < OEMarkers::Count(v); marker++) {
+            for (int j = 0; j < OEMarkers::ItemCount(v, marker); j++) {
+                const char* id = OEMarkers::Item(v, marker, j);
+                char stock[128];
+                snprintf(stock, 128, "core.equip.has.%s", id);
+                OETags::Add(v, stock);
+                snprintf(stock, 128, "core.equip.stock.%s", id);
+                OEData::SetInt(v, stock, OEMarkers::Capacity(v, marker, id));
+            }
+        }
         for (int i = 0; i < OEConfig::RowCount("equipment"); i++) {
             const char* proto = OEConfig::RowString("equipment", i, "vehicle", "");
             if (StrCompare(proto, v->GetPrototypeFileName()) != 0) continue;
             const char* item = OEConfig::RowString("equipment", i, "item", "");
             int count = OEConfig::RowInt("equipment", i, "count", 0);
-            if (item[0] == 0 || count <= 0) continue;
+            if (item[0] == 0 || count <= 0 || OEMarkers::ForItem(v, item) >= 0) continue;
             char key[128];
             snprintf(key, 128, "core.equip.has.%s", item);
             OETags::Add(v, key);
@@ -459,6 +469,10 @@ public:
         if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
             veh.AssignCommand("OECoreAdvisor");
         Game::ExecuteCommand("OECoreResponse", &veh, &veh);
+        if (OEConfig::RowBool("vehicles", row, "compartment_menu", false))
+            veh.AssignCommand("OECoreCompartments");
+        const char* mast = OEConfig::RowString("vehicles", row, "mast", "");
+        if (mast[0] != 0) veh.AssignCommand("OECoreMast");
         veh.AssignCommand("OECoreMount");
         veh.AssignCommand("OECoreDismount");
         const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");
@@ -490,6 +504,91 @@ public:
     }
 };
 // <<< OECore helper: vehicle/OECoreVehicle
+
+// >>> OECore helper: vehicle/OECoreFleet
+// requires: vehicle/OECoreVehicle, util/OECoreSpawn
+class OECoreFleet
+{
+public:
+    static void Spawn(const char* station, Vector fallback, int player)
+    {
+        for (int i = 0; i < OEConfig::RowCount("fleet"); i++) {
+            if (StrCompare(station, OEConfig::RowString("fleet", i, "station", "")) != 0) continue;
+            const char* name = OEConfig::RowString("fleet", i, "id", "");
+            const char* proto = OEConfig::RowString("fleet", i, "vehicle", "");
+            if (proto[0] == 0 || name[0] == 0) continue;
+            GameObjectList existing = Game::GetGameObjects(name);
+            if (existing.GetNumObjects() > 0) continue;
+            Vector pos = fallback;
+            const char* marker = OEConfig::RowString("fleet", i, "spawn", "");
+            int point = OEMarkers::Find(NULL, marker);
+            if (point >= 0) pos = OEMarkers::Position(NULL, point);
+            else if (marker[0] != 0) {
+                ActorList points(marker);
+                if (points.GetNumActors() == 0) {
+                    OECoreLog::Warn("spawn", marker);
+                    continue;
+                }
+                pos = points.GetActor(0)->GetPosition();
+            }
+            Vehicle v = OECoreSpawn::NewVehicle(proto, name, pos, OECoreConfig::SpawnRadius());
+            if (!v.IsValid()) continue;
+            if (point >= 0) {
+                Vector dir = OEMarkers::Forward(NULL, point);
+                v.SetRotation(dir.x, -dir.y, 0.0f, dir.y, dir.x, 0.0f, 0.0f, 0.0f, 1.0f);
+            }
+            v.SetPlayerMP(player);
+            v.SetSelectable(true);
+            v.SetCommandable(true);
+            OECoreVehicle::PutInService(&v);
+            OEData::SetVector(&v, "core.station.position", v.GetPosition());
+            OECoreVehicle::SetAlarmed(&v, OEConfig::RowBool("fleet", i, "alarmed", false));
+            float rotation[9];
+            v.GetRotation(rotation[0], rotation[1], rotation[2], rotation[3], rotation[4],
+                          rotation[5], rotation[6], rotation[7], rotation[8]);
+            OEData::SetVector(&v, "core.station.facing", Vector(rotation[0], rotation[3], 0.0f));
+            v.RemoveCommand("MoveTo");
+            v.RemoveCommand("MoveToOrient");
+            v.AssignCommand("OECoreDrive");
+            v.AssignCommand("OECoreReturn");
+            const char* crew = OEConfig::RowString("fleet", i, "crew", "");
+            int seats = OEConfig::RowInt("fleet", i, "seats", 0);
+            for (int j = 0; j < seats && v.GetFreePassengers() > 0 && crew[0] != 0; j++) {
+                char label[128];
+                snprintf(label, 128, "%s_%i", name, j + 1);
+                const char* driver = OEConfig::RowString("fleet", i, "machinist", "");
+                bool machinist = j == 0 && driver[0] != 0;
+                Person p = OECoreSpawn::NewPerson(machinist ? driver : crew, label, pos, OECoreConfig::SpawnRadius());
+                if (!p.IsValid()) break;
+                p.SetPlayerMP(v.GetPlayerMP());
+                p.SetSelectable(true);
+                p.SetCommandable(true);
+                p.AssignCommand("MoveTo");
+                if (machinist) OETags::Add(&p, "core.machinist");
+                if (machinist || OEConfig::RowBool("vehicles", OECoreTables::VehicleRow(&v), "generator_anyone", false))
+                    p.AssignCommand("OECoreGenerator");
+                // The native equipment button replaces the command bar while open.
+                p.RemoveCommand("GetFirehose");
+                p.RemoveCommand("GetShears");
+                p.RemoveCommand("GetAxe");
+                p.RemoveCommand("GetEmcase");
+                p.RemoveCommand("GetExtinguisher");
+                p.RemoveCommand("RemoveEquipment");
+                p.AssignCommand("OECoreEquipGetExtinguisher");
+                p.AssignCommand("OECoreEquipGetFirehose");
+                p.AssignCommand("OECoreUseExtinguisher");
+                p.AssignCommand("OECoreReturnEquipment");
+                if (!v.AddPassenger(p)) {
+                    Game::RemoveGameObject(&p);
+                    break;
+                }
+                OECoreVehicle::AssignCrew(&p, &v);
+            }
+            OEData::SetInt(&v, "core.station.crew", v.GetNumPassengers());
+        }
+    }
+};
+// <<< OECore helper: vehicle/OECoreFleet
 
 object OECoreStart : CommandScript
 {
@@ -531,79 +630,15 @@ object OECoreStart : CommandScript
         SpawnStationFleet(Owner);
     }
 
-    void SpawnConfigured(GameObject* ctrl, const char* station)
-    {
-        for (int i = 0; i < OEConfig::RowCount("fleet"); i++) {
-            if (StrCompare(station, OEConfig::RowString("fleet", i, "station", "")) != 0) continue;
-            const char* name = OEConfig::RowString("fleet", i, "id", "");
-            const char* proto = OEConfig::RowString("fleet", i, "vehicle", "");
-            if (proto[0] == 0 || name[0] == 0) continue;
-            GameObjectList existing = Game::GetGameObjects(name);
-            if (existing.GetNumObjects() > 0) continue;
-            Vector pos = ctrl->GetPosition();
-            if (OEData::Has(ctrl, "core.start.position")) pos = OEData::GetVector(ctrl, "core.start.position");
-            const char* marker = OEConfig::RowString("fleet", i, "spawn", "");
-            if (marker[0] != 0) {
-                ActorList points(marker);
-                if (points.GetNumActors() == 0) {
-                    OECoreLog::Warn("spawn", marker);
-                    continue;
-                }
-                pos = points.GetActor(0)->GetPosition();
-            }
-            Vehicle v = OECoreSpawn::NewVehicle(proto, name, pos, OECoreConfig::SpawnRadius());
-            if (!v.IsValid()) continue;
-            v.SetPlayerMP(ctrl->GetPlayerMP());
-            v.SetSelectable(true);
-            v.SetCommandable(true);
-            OECoreVehicle::PutInService(&v);
-            OEData::SetVector(&v, "core.station.position", v.GetPosition());
-            OECoreVehicle::SetAlarmed(&v, OEConfig::RowBool("fleet", i, "alarmed", false));
-            float rotation[9];
-            v.GetRotation(rotation[0], rotation[1], rotation[2], rotation[3], rotation[4],
-                          rotation[5], rotation[6], rotation[7], rotation[8]);
-            OEData::SetVector(&v, "core.station.facing", Vector(rotation[0], rotation[3], 0.0f));
-            v.RemoveCommand("MoveTo");
-            v.RemoveCommand("MoveToOrient");
-            v.AssignCommand("OECoreDrive");
-            v.AssignCommand("OECoreReturn");
-            const char* crew = OEConfig::RowString("fleet", i, "crew", "");
-            int seats = OEConfig::RowInt("fleet", i, "seats", 0);
-            for (int j = 0; j < seats && v.GetFreePassengers() > 0 && crew[0] != 0; j++) {
-                char label[128];
-                snprintf(label, 128, "%s_%i", name, j + 1);
-                Person p = OECoreSpawn::NewPerson(crew, label, pos, OECoreConfig::SpawnRadius());
-                if (!p.IsValid()) break;
-                p.SetPlayerMP(v.GetPlayerMP());
-                p.SetSelectable(true);
-                p.SetCommandable(true);
-                p.AssignCommand("MoveTo");
-                // The native equipment button replaces the command bar while open.
-                p.RemoveCommand("GetFirehose");
-                p.RemoveCommand("GetShears");
-                p.RemoveCommand("GetAxe");
-                p.RemoveCommand("GetEmcase");
-                p.RemoveCommand("GetExtinguisher");
-                p.RemoveCommand("RemoveEquipment");
-                p.AssignCommand("OECoreEquipGetExtinguisher");
-                p.AssignCommand("OECoreEquipGetFirehose");
-                p.AssignCommand("OECoreUseExtinguisher");
-                p.AssignCommand("OECoreReturnEquipment");
-                if (!v.AddPassenger(p)) {
-                    Game::RemoveGameObject(&p);
-                    break;
-                }
-                OECoreVehicle::AssignCrew(&p, &v);
-            }
-            OEData::SetInt(&v, "core.station.crew", v.GetNumPassengers());
-        }
-    }
-
     void SpawnStationFleet(GameObject* ctrl)
     {
         if (ctrl == NULL || !ctrl->IsValid()) return;
         const char* station = OEData::GetString(ctrl, "core.start.station", ctrl->GetName());
-        if (!OEData::Has(ctrl, "core.start.count")) SpawnConfigured(ctrl, station);
+        if (!OEData::Has(ctrl, "core.start.count")) {
+            Vector pos = ctrl->GetPosition();
+            if (OEData::Has(ctrl, "core.start.position")) pos = OEData::GetVector(ctrl, "core.start.position");
+            OECoreFleet::Spawn(station, pos, ctrl->GetPlayerMP());
+        }
         int count = OEData::GetInt(ctrl, "core.start.count", 0);
         int ownerPlayer = ctrl->GetPlayerMP();
 

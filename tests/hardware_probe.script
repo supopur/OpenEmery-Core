@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: MIT-0
+void HardwareProbe(GameObject* v, int timer, int user)
+{
+    int tick = OEData::AddInt(v, "probe.tick", 1);
+    GameObjectList crew = Game::GetGameObjects("OECoreEngine_1");
+    GameObject* p = crew.GetObject(0);
+    if (p == NULL || !p->IsValid()) return;
+    if (tick == 1) {
+        System::Log("MARKERS map=%i vehicle=%i item=%i", OEMarkers::Count(NULL), OEMarkers::Count(v), OEMarkers::ForItem(v, "extinguisher"));
+        Game::ExecuteCommand("OECoreCompartments", v, v);
+    }
+    if (tick == 6) Game::ExecuteCommand("OECoreDismount", v, v);
+    if (tick == 12) Game::ExecuteCommand("OECoreGenerator", p, v);
+    if (tick == 23) Game::ExecuteCommand("OECoreMast", v, v);
+    if (tick == 29) Game::ExecuteCommand("OECoreMastAim", v, v);
+    if (tick == 36) Game::ExecuteCommand("OECoreReturn", v, v);
+    Vehicle truck(v);
+    GameObject* mast = OEData::GetObject(v, "core.mast.obj");
+    if (mast != NULL && mast->IsValid()) System::Log("LIGHTS on=%i", mast->IsSpecialLightEnabled());
+    System::Log("BAYS G6=%i", OEAnimation::IsOpen(v, "G_6"));
+    System::Log("HARDWARE tick=%i door=%i moving=%i phase=%i PU=%i mast=%i ready=%i seats=%i", tick, OEAnimation::IsOpen(v,"G_2"), OEAnimation::Moving(v,"G_2"), OEData::GetInt(v,"core.generator.phase",0), OEAnimation::IsOpen(v,"PU"), OEData::Has(v,"core.mast.deployed"), OEData::Has(v,"core.mast.ready"), truck.GetNumPassengers());
+}

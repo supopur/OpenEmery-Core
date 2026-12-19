@@ -63,15 +63,12 @@ public:
             OEData::Remove(person, "core.equip.pending_target");
             OEData::Remove(person, "core.equip.ext_ticks");
         }
-        int timer = OEData::GetInt(person, "core.equip.pickup", 0);
-        if (timer > 0) OETimer::Cancel(timer);
-        OEData::Remove(person, "core.equip.pickup");
-        OEData::Remove(person, "core.equip.pending_veh");
-        OEData::Remove(person, "core.equip.pending_type");
+        OEData::Remove(person, "core.equip.request");
         GameObject* source = Source(person);
         if (source != NULL && source->IsValid() && OEData::GetBool(person, "core.equip.reserved", false)) {
             const char* item = Carried(person);
             SetStock(source, item, Stock(source, item) + 1);
+            OEEvent::Raise("OECoreCompartmentsChanged", source);
         }
         OEData::Remove(person, "core.equip.reserved");
         OEData::Remove(person, "core.equip.item");

@@ -11,8 +11,7 @@ It runs on the local AUBMP freeplay map with OECore scripts. The drill disables 
 
 ## Run the drill
 
-Use an OpenEmery build with the OEConfig row API, OEQuery::NearestRoadPoint and
-OELights::SetResponse. With the engine in the sibling OpenEmery directory, run
+Use an OpenEmery build with OEMarkers, OEAnimation and OELights. With the engine in the sibling OpenEmery directory, run
 
 ```sh
 tests/run.sh play
@@ -24,9 +23,9 @@ The copy in `tests/AUBMP-OECore` is ignored by Git. Each launch refreshes OECore
 commands, mission, strings and configuration there. Run `tests/run.sh prepare` to refresh
 without launching. Keep your changes in the sources outside that generated directory.
 
-The drill uses a hydrant as a station marker.
-[Configuration](tests/playground/oetables.toml) sets its
-location, vehicle, crew, inventory and siren sample.
+The [map marker](tests/playground/freeplay.oemarkers.toml) sets the home position and facing.
+[Vehicle markers](tests/playground/1_HLF_1.oemarkers.toml) define the equipment bays.
+[Configuration](tests/playground/oetables.toml) selects the vehicle, crew and response settings.
 
 1. Select the HLF and right-click more than 800 units down the road. The siren
    stops on approach. Try disabling automatic response and controlling the lights manually.
@@ -41,6 +40,24 @@ location, vehicle, crew, inventory and siren sample.
    the crew, then drives home and ends the alarm. Click it again to cancel the return.
 6. For a live fire, select the engine and choose **Ignite training car** after placing
    the car. Ignition is manual. Placing another car removes the old one.
+
+## HLF compartments, generator and light mast
+
+1. Select the parked HLF and choose **Compartments and equipment**. Click G6 to
+   open the shutter and click again to close it. G5 shows current and maximum
+   hose and extinguisher counts. Fetching gear opens the corresponding shutter.
+2. Unload the crew. Select the Maschinist (first seat), choose **Start or stop
+   generator** and target the HLF. Watch the firefighter walk to G2 and start the unit.
+3. Select the HLF, choose **Raise or lower light mast**, wait two seconds, then
+   aim at the ground or an object. Lowering the mast keeps the generator running.
+4. Try stopping the generator with the mast raised. It folds before the generator
+   shuts down. G2 stays open. **Recall crew** also stows the hardware, closes
+   open compartments and boards the crew.
+
+In the editor, open the map or prototype, enable **Position markers** and use
+**Add at center**. Enter a name, coordinates and yaw. A compartment can also
+specify its door and equipment counts. Use **Save markers**. Copy playground
+edits back to `tests/playground` before refreshing the local mod.
 
 ## Vehicle positioning and traffic advisor
 
@@ -99,6 +116,8 @@ and string keys). Command names ignore case, so do not add one that differs only
 | `tests/run.sh smoke` (default) | Probe the mod alone against an empty base with oe-tool |
 | `tests/run.sh full` | Probe the base game, campaign and mod with oe-tool |
 | `tests/viewer-response.sh` | OECore-only HLF response and traffic audio check |
+| `tests/viewer-markers.sh` | OECore-only rotated spawn, local marker transforms and interrupted door animation |
+| `tests/viewer-hardware.sh` | OECore-only compartment panel, generator, light mast and stowage |
 | `tests/viewer-position.sh` | OECore-only TA cycle, marker heading, boarding and station return check |
 | `tests/viewer-blocked.sh` | OECore-only traffic obstruction and attached WAV check |
 | `tests/viewer-drill.sh` | OECore-only viewer check with timed inputs, logs and screenshots in a temporary directory |

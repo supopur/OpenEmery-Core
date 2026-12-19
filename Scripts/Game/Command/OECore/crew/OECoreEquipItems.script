@@ -242,15 +242,12 @@ public:
             OEData::Remove(person, "core.equip.pending_target");
             OEData::Remove(person, "core.equip.ext_ticks");
         }
-        int timer = OEData::GetInt(person, "core.equip.pickup", 0);
-        if (timer > 0) OETimer::Cancel(timer);
-        OEData::Remove(person, "core.equip.pickup");
-        OEData::Remove(person, "core.equip.pending_veh");
-        OEData::Remove(person, "core.equip.pending_type");
+        OEData::Remove(person, "core.equip.request");
         GameObject* source = Source(person);
         if (source != NULL && source->IsValid() && OEData::GetBool(person, "core.equip.reserved", false)) {
             const char* item = Carried(person);
             SetStock(source, item, Stock(source, item) + 1);
+            OEEvent::Raise("OECoreCompartmentsChanged", source);
         }
         OEData::Remove(person, "core.equip.reserved");
         OEData::Remove(person, "core.equip.item");
@@ -336,6 +333,68 @@ public:
 };
 // <<< OECore helper: crew/OECoreEquip
 
+// >>> OECore helper: vehicle/OECoreBay
+class OECoreBay
+{
+public:
+    static void Approach(GameObject* p, GameObject* v, int marker)
+    {
+        Vector pos = OEMarkers::Position(v, marker);
+        Vector dir = OEMarkers::Forward(v, marker);
+        Vector forward(dir.x * 100.0f, dir.y * 100.0f, dir.z * 100.0f);
+        p->PushActionMove(ACTION_NEWLIST, pos);
+        p->PushActionTurnTo(ACTION_APPEND, pos + forward);
+    }
+
+    static bool Near(GameObject* p, GameObject* v, int marker)
+    {
+        if (marker < 0 || !v->IsValid() || v->IsMoving()) return false;
+        Vector delta = p->GetPosition() - OEMarkers::Position(v, marker);
+        return delta.GetLen() < 100.0f;
+    }
+
+    static void Sound(GameObject* v, int marker, const char* sample)
+    {
+        char path[160];
+        snprintf(path, 160, "mod:Audio/FX/any/s%i/%s.wav", 1 + Math::rand() % 6, sample);
+        Audio::PlaySample3D(path, OEMarkers::Position(v, marker), false);
+    }
+
+    static void Set(GameObject* v, int marker, bool open)
+    {
+        const char* door = OEMarkers::Door(v, marker);
+        if (door[0] == 0 || OEAnimation::IsOpen(v, door) == open) return;
+        OEAnimation::Play(v, door, open, 1.0f);
+        Sound(v, marker, "GSound");
+        OEEvent::Raise("OECoreCompartmentsChanged", v);
+    }
+
+    static bool Open(GameObject* v, int marker)
+    {
+        const char* door = OEMarkers::Door(v, marker);
+        return door[0] != 0 && OEAnimation::IsOpen(v, door);
+    }
+
+    static bool AnyOpen(GameObject* v)
+    {
+        for (int i = 0; i < OEMarkers::Count(v); i++)
+            if (Open(v, i)) return true;
+        return false;
+    }
+
+    static bool Powered(GameObject* v)
+    {
+        return OEData::Has(v, "core.generator.phase") || OEData::Has(v, "core.mast.deployed");
+    }
+
+    static int Generator(GameObject* v)
+    {
+        int row = OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
+        return OEMarkers::Find(v, OEConfig::RowString("vehicles", row, "generator_marker", ""));
+    }
+};
+// <<< OECore helper: vehicle/OECoreBay
+
 class OECoreEquipGetFlow
 {
 public:
@@ -376,44 +435,74 @@ public:
         }
 
         if (!OECoreEquip::CanTake(caller)) return;
-        char key[128];
-        snprintf(key, 128, "core.equip.stock.%s", itemName);
-        if (OEData::Has(veh, key)) {
-            if (!OECoreEquip::TakeStock(veh, itemName)) {
-                OECoreText::Ticker(caller, "core.equip.no_stock");
-                return;
-            }
-            OEData::SetBool(caller, "core.equip.reserved", true);
+        int marker = OEMarkers::ForItem(veh, itemName);
+        if (marker >= 0) OECoreBay::Approach(caller, veh, marker);
+        else {
+            p.PushActionMove(ACTION_NEWLIST, veh, passengerDoor ? TARGET_PASSENGERDOOR : TARGET_EQUIPMENTDOOR);
+            p.PushActionTurnTo(ACTION_APPEND, veh);
         }
-        OECoreEquip::SetBusy(caller, true);
-        OECoreEquip::Give(caller, itemName, veh);
-        OEData::SetObject(caller, "core.equip.pending_veh", veh);
-        OEData::SetInt(caller, "core.equip.pending_type", equipType);
-        p.PushActionMove(ACTION_NEWLIST, veh, passengerDoor ? TARGET_PASSENGERDOOR : TARGET_EQUIPMENTDOOR);
-        p.PushActionTurnTo(ACTION_APPEND, veh);
-        p.PushActionSwitchAnim(ACTION_APPEND, "treatinjured2");
-        int timer = OETimer::After(2.0f, "OECoreEquipOnTakeComplete", caller);
-        if (timer > 0) OEData::SetInt(caller, "core.equip.pickup", timer);
-        else OECoreEquip::Take(caller);
+        // The queue owns this request until handover. Interrupting movement reserves nothing.
+        OEData::SetString(caller, "core.equip.request", itemName);
+        p.PushActionExecuteCommand(ACTION_APPEND, "OECoreCollect", veh, equipType, false);
     }
 };
 
-void OECoreEquipOnTakeComplete(GameObject* Owner, int Timer, int User)
+object OECoreCollect : CommandScript
 {
-    if (Owner == NULL || !Owner->IsValid()) return;
-    Person p(Owner);
-    if (!p.IsValid()) return;
-    if (Timer != OEData::GetInt(Owner, "core.equip.pickup", 0)) return;
-    OEData::Remove(Owner, "core.equip.pickup");
-    GameObject* veh = OEData::GetObject(Owner, "core.equip.pending_veh");
-    int equipType = OEData::GetInt(Owner, "core.equip.pending_type", EQUIP_NONE);
-    OEData::Remove(Owner, "core.equip.pending_veh");
-    OEData::Remove(Owner, "core.equip.pending_type");
-    if (veh != NULL && veh->IsValid() && equipType != EQUIP_NONE) {
-        p.PushActionGetEquipment(ACTION_APPEND, veh, (EquipmentType)equipType);
-    } else OECoreEquip::Take(Owner);
-    OECoreEquip::SetBusy(Owner, false);
-}
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        GameObject v(Target);
+        if (!v.IsValid() || v.IsMoving() || OEData::Has(&v, "core.stowing") ||
+            OEData::Has(&v, "core.return") || !OECoreEquip::CanTake(Caller)) return;
+        const char* item = OEData::GetString(Caller, "core.equip.request", "");
+        if (item[0] == 0) return;
+        int marker = OEMarkers::ForItem(&v, item);
+        if (marker >= 0 && !OECoreBay::Near(Caller, &v, marker)) return;
+        if (marker < 0 && Caller->Distance(&v) > 900.0f) return;
+        Person p(Caller);
+        if (childID > 0) {
+            if (marker >= 0) {
+                OECoreBay::Set(&v, marker, true);
+                if (OEAnimation::Moving(&v, OEMarkers::Door(&v, marker)))
+                    p.PushActionWait(ACTION_APPEND, 1.0f);
+                OECoreBay::Sound(&v, marker, "velcro");
+            }
+            p.PushActionSwitchAnim(ACTION_APPEND, "treatinjured2");
+            p.PushActionWait(ACTION_APPEND, 2.0f);
+            p.PushActionSwitchAnim(ACTION_APPEND, "idle");
+            p.PushActionExecuteCommand(ACTION_APPEND, "OECoreCollect", &v, -childID, false);
+            return;
+        }
+        if (marker >= 0) {
+            const char* door = OEMarkers::Door(&v, marker);
+            if (door[0] != 0 && !OECoreBay::Open(&v, marker)) return;
+        }
+        char key[128];
+        snprintf(key, 128, "core.equip.stock.%s", item);
+        if (OEData::Has(&v, key)) {
+            if (!OECoreEquip::TakeStock(&v, item)) {
+                OECoreText::Ticker(Caller, "core.equip.no_stock");
+                return;
+            }
+            OEData::SetBool(Caller, "core.equip.reserved", true);
+        }
+        OECoreEquip::Give(Caller, item, &v);
+        OEData::Remove(Caller, "core.equip.request");
+        int type = -childID;
+        p.PushActionGetEquipment(ACTION_APPEND, &v, (EquipmentType)type);
+        p.PushActionExecuteCommand(ACTION_APPEND, "OECoreVerifyPickup", &v, type, false);
+    }
+};
+
+object OECoreVerifyPickup : CommandScript
+{
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        Person p(Caller);
+        if (p.GetEquipment() != childID) OECoreEquip::Take(Caller);
+        else OEEvent::Raise("OECoreCompartmentsChanged", OECoreEquip::Source(Caller));
+    }
+};
 
 object OECoreEquipGetFirehose : CommandScript
 {
@@ -584,7 +673,9 @@ object OECoreReturnEquipment : CommandScript
             Caller->PushActionRemoveEquipment(ACTION_NEWLIST);
             return;
         }
-        Caller->PushActionMove(ACTION_NEWLIST, source, TARGET_EQUIPMENTDOOR);
+        int marker = OEMarkers::ForItem(source, OECoreEquip::Carried(Caller));
+        if (marker >= 0) OECoreBay::Approach(Caller, source, marker);
+        else Caller->PushActionMove(ACTION_NEWLIST, source, TARGET_EQUIPMENTDOOR);
         Caller->PushActionExecuteCommand(ACTION_APPEND, "OECoreStowEquipment", source, 0, false);
     }
 };
@@ -596,6 +687,16 @@ object OECoreStowEquipment : CommandScript
         if (Caller == NULL || !Caller->IsValid() || !OECoreEquip::Has(Caller)) return;
         GameObject* source = OECoreEquip::Source(Caller);
         if (source == NULL || !source->IsValid() || Caller->Distance(source) > 900.0f) return;
+        int marker = OEMarkers::ForItem(source, OECoreEquip::Carried(Caller));
+        if (marker >= 0) {
+            if (!OECoreBay::Near(Caller, source, marker)) return;
+            OECoreBay::Set(source, marker, true);
+            if (childID == 0 && OEAnimation::Moving(source, OEMarkers::Door(source, marker))) {
+                Caller->PushActionWait(ACTION_APPEND, 1.0f);
+                Caller->PushActionExecuteCommand(ACTION_APPEND, "OECoreStowEquipment", source, 1, false);
+                return;
+            }
+        }
         Caller->PushActionRemoveEquipment(ACTION_APPEND);
         OECoreEquip::Take(Caller);
     }

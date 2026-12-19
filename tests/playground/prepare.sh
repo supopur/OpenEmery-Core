@@ -23,3 +23,5 @@ cp "$root"/tests/testmod/Scripts/Game/Mission/*.script "$dest/Scripts/Game/Missi
 cp "$root/tests/testmod/Scripts/Game/Command/OECoreDrill.script" "$dest/Scripts/Game/Command/"
 cp -R "$root/Scripts/Game/Command/OECore" "$dest/Scripts/Game/Command/"
 cp "$root/tests/playground/1_HLF_1.oelights.toml" "$dest/Prototypes/Vehicles/01 Feuerwehr Auenburg/"
+cp "$root/tests/playground/1_HLF_1.oemarkers.toml" "$dest/Prototypes/Vehicles/01 Feuerwehr Auenburg/"
+cp "$root/tests/playground/freeplay.oemarkers.toml" "$dest/Maps/"

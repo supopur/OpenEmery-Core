@@ -1,5 +1,528 @@
 // SPDX-License-Identifier: MIT-0
-// The freeplay map supplies the roads. A hydrant marks each home position.
+// Spawn the freeplay fleet directly from map markers.
+
+// >>> OECore helper: config/OECoreConfig
+// OECore settings (MIT-0). Edit config/OECoreConfig.script, not this copy.
+class OECoreConfig
+{
+public:
+    // Debug messages in the log. Global "core.debug"; the command OECoreDebug toggles it.
+    static bool DebugEnabled() { return false; }
+    // Day lasts from DayStartHour up to, not including, DayEndHour (game clock).
+    // Global "core.day.start" and "core.day.end".
+    static int DayStartHour() { return 8; }
+    static int DayEndHour() { return 18; }
+    // How far from the wished position a spawned object may be placed.
+    static float SpawnRadius() { return 500.0f; }
+    // How far OECoreUnstuck looks for free room.
+    static float UnstuckRadius() { return 2000.0f; }
+    // How far OECoreEquip searches for a vehicle when self-targeted.
+    static float EquipSearchRadius() { return 2500.0f; }
+    // Maximum distance to the vehicle when taking equipment.
+    static float EquipReachRadius() { return 200.0f; }
+    // Valid water distance range for opening the portable pump.
+    static float PumpWaterMinDist() { return 100.0f; }
+    static float PumpWaterMaxDist() { return 400.0f; }
+};
+// <<< OECore helper: config/OECoreConfig
+// >>> OECore helper: util/OECoreLog
+// requires: config/OECoreConfig
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Every line starts with "OECore", the level and a tag, so it is easy to find in
+// the log. Build longer texts with snprintf first.
+class OECoreLog
+{
+public:
+    static bool IsDebug() { return OEData::GetGlobalBool("core.debug", OECoreConfig::DebugEnabled()); }
+    static void SetDebug(bool on) { OEData::SetGlobalBool("core.debug", on); }
+
+    static void Error(const char* tag, const char* text) { System::Log("OECore ERROR [%s] %s", tag, text); }
+    static void Warn(const char* tag, const char* text) { System::Log("OECore WARN [%s] %s", tag, text); }
+    static void Info(const char* tag, const char* text) { System::Log("OECore INFO [%s] %s", tag, text); }
+    static void Debug(const char* tag, const char* text)
+    {
+        if (IsDebug()) System::Log("OECore DEBUG [%s] %s", tag, text);
+    }
+
+    // True the first time this key is asked for in a game. It writes, so never
+    // call it in CheckPossible or CheckTarget. Use fixed keys, not ever new ones.
+    static bool First(const char* key)
+    {
+        char full[128];
+        snprintf(full, 128, "core.internal.once.%s", key);
+        if (OEData::GetGlobalBool(full, false)) return false;
+        OEData::SetGlobalBool(full, true);
+        return true;
+    }
+};
+// <<< OECore helper: util/OECoreLog
+// >>> OECore helper: util/OECoreSpawn
+// requires: util/OECoreLog
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Creating and moving objects so that they do not end up inside each other.
+class OECoreSpawn
+{
+public:
+    // Moves `obj` to the free spot nearest to `wanted` within `radius` and shows
+    // it. False, and nothing changed, when there is no room or no object.
+    static bool Place(GameObject* obj, Vector wanted, float radius)
+    {
+        if (obj == NULL || !obj->IsValid()) return false;
+        Vector spot = wanted;
+        if (!Game::FindFreePosition(obj, spot, radius)) return false;
+        obj->SetPosition(spot);
+        if (obj->IsHidden()) obj->Show();
+        return true;
+    }
+
+    // Puts a newly made object near `wanted`. Without free room it goes exactly
+    // there, with a warning. False when the object was not made.
+    static bool PlaceNew(GameObject* obj, const char* prototype, Vector wanted, float radius)
+    {
+        if (obj == NULL || !obj->IsValid()) {
+            OECoreLog::Error("spawn", prototype);
+            return false;
+        }
+        if (!Place(obj, wanted, radius)) {
+            obj->SetPosition(wanted);
+            OECoreLog::Warn("spawn", "no free room for a new object");
+        }
+        return true;
+    }
+
+    // Each returns an invalid object (check IsValid) when the prototype fails.
+    static Vehicle NewVehicle(const char* prototype, const char* name, Vector wanted, float radius)
+    {
+        Vehicle v = Game::CreateVehicle(prototype, name);
+        PlaceNew(&v, prototype, wanted, radius);
+        return v;
+    }
+
+    static Person NewPerson(const char* prototype, const char* name, Vector wanted, float radius)
+    {
+        Person p = Game::CreatePerson(prototype, name);
+        PlaceNew(&p, prototype, wanted, radius);
+        return p;
+    }
+
+    static GameObject NewObject(const char* prototype, const char* name, Vector wanted, float radius)
+    {
+        GameObject g = Game::CreateObject(prototype, name);
+        PlaceNew(&g, prototype, wanted, radius);
+        return g;
+    }
+};
+// <<< OECore helper: util/OECoreSpawn
+// >>> OECore helper: util/OECoreCheck
+// OECore (MIT-0). Do not edit this copy; see core/util.
+// Conditions many commands ask. All of them only read, so they are safe in
+// CheckPossible and CheckTarget.
+class OECoreCheck
+{
+public:
+    // The player clicked the unit that was given the order.
+    static bool IsSelf(GameObject* caller, Actor* target)
+    {
+        if (caller == NULL || target == NULL || !target->IsValid()) return false;
+        return caller->GetID() == target->GetID();
+    }
+
+    // A person who is alive, not injured and not arrested.
+    static bool CanAct(GameObject* unit)
+    {
+        if (unit == NULL || !unit->IsValid()) return false;
+        Person p(unit);
+        if (!p.IsValid()) return false;
+        return !p.IsInjured() && !p.IsDead() && !p.IsArrested();
+    }
+
+    // Able to act and free for a new task: carries nothing, is not linked to
+    // anyone, escorts nobody, and is not inside a house or vehicle.
+    static bool HandsFree(GameObject* unit)
+    {
+        if (!CanAct(unit)) return false;
+        Person p(unit);
+        if (p.IsCarryingAnything() || p.IsLinkedWithPerson()) return false;
+        if (p.GetArrestedID() != -1) return false;
+        return p.GetEnteredHouseID() == -1 && p.GetEnteredCarID() == -1;
+    }
+};
+// <<< OECore helper: util/OECoreCheck
+// >>> OECore helper: tables/OECoreTables
+class OECoreTables
+{
+public:
+    static int VehicleRow(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return -1;
+        return OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
+    }
+
+    static int Capacity(GameObject* v, const char* suit, int fallback)
+    {
+        char key[128];
+        snprintf(key, 128, "core.vehicle.cap.%s", suit);
+        int n = OEConfig::RowInt("vehicles", VehicleRow(v), suit, fallback);
+        return OEData::GetInt(v, key, n);
+    }
+
+    static void Inventory(GameObject* v)
+    {
+        for (int marker = 0; marker < OEMarkers::Count(v); marker++) {
+            for (int j = 0; j < OEMarkers::ItemCount(v, marker); j++) {
+                const char* id = OEMarkers::Item(v, marker, j);
+                char stock[128];
+                snprintf(stock, 128, "core.equip.has.%s", id);
+                OETags::Add(v, stock);
+                snprintf(stock, 128, "core.equip.stock.%s", id);
+                OEData::SetInt(v, stock, OEMarkers::Capacity(v, marker, id));
+            }
+        }
+        for (int i = 0; i < OEConfig::RowCount("equipment"); i++) {
+            const char* proto = OEConfig::RowString("equipment", i, "vehicle", "");
+            if (StrCompare(proto, v->GetPrototypeFileName()) != 0) continue;
+            const char* item = OEConfig::RowString("equipment", i, "item", "");
+            int count = OEConfig::RowInt("equipment", i, "count", 0);
+            if (item[0] == 0 || count <= 0 || OEMarkers::ForItem(v, item) >= 0) continue;
+            char key[128];
+            snprintf(key, 128, "core.equip.has.%s", item);
+            OETags::Add(v, key);
+            snprintf(key, 128, "core.equip.stock.%s", item);
+            OEData::SetInt(v, key, count);
+        }
+    }
+};
+// <<< OECore helper: tables/OECoreTables
+
+// >>> OECore helper: lights/OECoreLights
+// requires: tables/OECoreTables
+class OECoreLights
+{
+public:
+    static bool Available(GameObject* v)
+    {
+        return v != NULL && v->IsValid() && OEData::GetBool(v, "core.vehicle.alarmed", false);
+    }
+
+    static bool IsSirenOn(GameObject* v)
+    {
+        return OEData::GetInt(v, "core.siren", 0) > 0;
+    }
+
+    static void Speed(GameObject* v, bool emergency)
+    {
+        int row = OECoreTables::VehicleRow(v);
+        if (emergency) v->SetSpeed(OEConfig::RowFloat("vehicles", row, "emergency_speed", 6.5f));
+        else v->SetSpeed(OEConfig::RowFloat("vehicles", row, "civilian_speed", 5.0f));
+    }
+
+    static void Headlights(GameObject* v, bool on)
+    {
+        v->EnableHeadLights(on);
+        OEData::SetBool(v, "core.headlights", on);
+    }
+
+    static void Stop(GameObject* v)
+    {
+        int timer = OEData::GetInt(v, "core.siren.burst", 0);
+        if (timer > 0) OETimer::Cancel(timer);
+        OEData::Remove(v, "core.siren.burst");
+        int horn = OEData::GetInt(v, "core.horn", 0);
+        if (horn > 0) Audio::StopSample(horn);
+        OEData::Remove(v, "core.horn");
+        int sound = OEData::GetInt(v, "core.siren", 0);
+        if (sound <= 0) return;
+        OEData::Remove(v, "core.siren");
+        Audio::StopSample(sound);
+        OELights::SetResponse(v, v->IsBlueLightEnabled(), false);
+    }
+
+    static void Blue(GameObject* v, bool on)
+    {
+        if (!on) Stop(v);
+        if (on) Headlights(v, true);
+        OELights::SetResponse(v, on, IsSirenOn(v));
+        Speed(v, on);
+        OEData::Remove(v, "core.drive.autoBlue");
+    }
+
+    static void Siren(GameObject* v, bool on)
+    {
+        if (!on) {
+            Stop(v);
+            return;
+        }
+        if (IsSirenOn(v)) return;
+        const char* path = OEConfig::RowString("vehicles", OECoreTables::VehicleRow(v), "siren", "");
+        if (path[0] == 0) return;
+        int handle = Audio::PlaySample3D(path, v->GetPosition(), true);
+        if (handle <= 0) return;
+        v->AttachSound(handle);
+        OEData::SetInt(v, "core.siren", handle);
+        if (!v->IsBlueLightEnabled()) Blue(v, true);
+        else OELights::SetResponse(v, true, true);
+    }
+
+    static void Hazard(GameObject* v, bool on)
+    {
+        v->EnableBlinker(on ? BLT_BOTH : BLT_NONE);
+    }
+
+    static int Advisor(GameObject* v)
+    {
+        if (OELights::IsGroupOn(v, "ta_left")) return 1;
+        if (OELights::IsGroupOn(v, "ta_center")) return 2;
+        if (OELights::IsGroupOn(v, "ta_right")) return 3;
+        return 0;
+    }
+
+    static void SetAdvisor(GameObject* v, int direction)
+    {
+        if (!v->HasCommand("OECoreAdvisor")) return;
+        OELights::SetGroup(v, "ta_left", direction == 1);
+        OELights::SetGroup(v, "ta_center", direction == 2);
+        OELights::SetGroup(v, "ta_right", direction == 3);
+    }
+
+    static void Reset(GameObject* v, bool blue)
+    {
+        Stop(v);
+        SetAdvisor(v, 0);
+        v->EnableTrafficLight(TLT_NONE);
+        Headlights(v, false);
+        Hazard(v, false);
+        v->EnableSpecialLights(false);
+        Blue(v, blue);
+    }
+};
+// <<< OECore helper: lights/OECoreLights
+
+// >>> OECore helper: vehicle/OECoreVehicle
+// requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck, lights/OECoreLights
+// OECore (MIT-0). Do not edit this copy; see core/vehicle.
+// Vehicle service state, crew association, suit stock, and mount/dismount helpers
+// backed by OEData, OETags, and OEQuery.
+class OECoreVehicle
+{
+public:
+    static bool IsAlarmed(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return false;
+        return OEData::GetBool(v, "core.vehicle.alarmed", false);
+    }
+
+    static void SetAlarmed(GameObject* v, bool alarmed)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        if (alarmed) OEData::SetBool(v, "core.vehicle.alarmed", true);
+        else OEData::Remove(v, "core.vehicle.alarmed");
+    }
+
+    static bool IsBusy(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return false;
+        return OEData::GetBool(v, "core.vehicle.busy", false);
+    }
+
+    static void SetBusy(GameObject* v, bool busy)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        if (busy) OEData::SetBool(v, "core.vehicle.busy", true);
+        else OEData::Remove(v, "core.vehicle.busy");
+    }
+
+    static GameObject* Home(GameObject* person)
+    {
+        if (person == NULL || !person->IsValid()) return NULL;
+        return OEData::GetObject(person, "core.vehicle.home");
+    }
+
+    static void AssignCrew(GameObject* person, GameObject* vehicle)
+    {
+        if (person == NULL || !person->IsValid()) return;
+        if (vehicle != NULL && vehicle->IsValid()) {
+            OEData::SetObject(person, "core.vehicle.home", vehicle);
+            OETags::Add(person, "core.vehicle.crew");
+        } else {
+            OEData::Remove(person, "core.vehicle.home");
+            OETags::Remove(person, "core.vehicle.crew");
+        }
+    }
+
+    static int Stock(GameObject* v, const char* suit)
+    {
+        if (v == NULL || !v->IsValid() || suit == NULL || suit[0] == 0) return 0;
+        char key[128];
+        snprintf(key, 128, "core.vehicle.stock.%s", suit);
+        return OEData::GetInt(v, key, 0);
+    }
+
+    static void SetStock(GameObject* v, const char* suit, int count)
+    {
+        if (v == NULL || !v->IsValid() || suit == NULL || suit[0] == 0) return;
+        char key[128];
+        snprintf(key, 128, "core.vehicle.stock.%s", suit);
+        OEData::SetInt(v, key, count);
+    }
+
+    static bool TakeStock(GameObject* v, const char* suit)
+    {
+        if (OEData::GetBool(v, "core.vehicle.unlimited_stock", false)) return true;
+        int n = Stock(v, suit);
+        if (n <= 0) return false;
+        SetStock(v, suit, n - 1);
+        return true;
+    }
+
+    static void ReturnStock(GameObject* v, const char* suit, int maxCount)
+    {
+        if (OEData::GetBool(v, "core.vehicle.unlimited_stock", false)) return;
+        int n = Stock(v, suit);
+        if (n < maxCount) SetStock(v, suit, n + 1);
+    }
+
+    // Initializes a newly spawned or placed vehicle and puts it in service.
+    static void PutInService(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        Vehicle veh(v);
+        if (!veh.IsValid()) return;
+        OETags::Add(&veh, "core.vehicle");
+        SetAlarmed(&veh, false);
+        SetBusy(&veh, false);
+        int row = OECoreTables::VehicleRow(&veh);
+        OECoreLights::Reset(&veh, OEConfig::RowBool("vehicles", row, "blue", false));
+        OECoreTables::Inventory(&veh);
+        veh.AssignCommand("OECoreBlueLights");
+        veh.AssignCommand("OECoreSiren");
+        veh.AssignCommand("OECoreHazard");
+        veh.AssignCommand("OECoreAutoSiren");
+        veh.AssignCommand("OECoreHeadlights");
+        veh.AssignCommand("OECoreSceneLights");
+        if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
+            veh.AssignCommand("OECoreAdvisor");
+        Game::ExecuteCommand("OECoreResponse", &veh, &veh);
+        if (OEConfig::RowBool("vehicles", row, "compartment_menu", false))
+            veh.AssignCommand("OECoreCompartments");
+        const char* mast = OEConfig::RowString("vehicles", row, "mast", "");
+        if (mast[0] != 0) veh.AssignCommand("OECoreMast");
+        veh.AssignCommand("OECoreMount");
+        veh.AssignCommand("OECoreDismount");
+        const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");
+        if (upgrade[0] != 0)
+            veh.AssignCommand("OECoreUpgrade");
+        Game::ExecuteCommand("OECoreResetSuitStock", &veh);
+    }
+
+    // Recalls assigned crew members back into `v`.
+    static void Mount(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        Game::ExecuteCommand("OECoreMount", v, v);
+    }
+
+    // Unloads passengers from `v`.
+    static void Dismount(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        Vehicle veh(v);
+        if (!veh.IsValid()) return;
+        PersonList passengers = veh.GetPassengers();
+        for (int i = 0; i < passengers.GetNumPersons(); i++) {
+            Person p(passengers.GetPerson(i));
+            if (!p.IsValid()) continue;
+            AssignCrew(&p, &veh);
+            p.PushActionLeaveCar(ACTION_NEWLIST, &veh);
+        }
+    }
+};
+// <<< OECore helper: vehicle/OECoreVehicle
+
+// >>> OECore helper: vehicle/OECoreFleet
+// requires: vehicle/OECoreVehicle, util/OECoreSpawn
+class OECoreFleet
+{
+public:
+    static void Spawn(const char* station, Vector fallback, int player)
+    {
+        for (int i = 0; i < OEConfig::RowCount("fleet"); i++) {
+            if (StrCompare(station, OEConfig::RowString("fleet", i, "station", "")) != 0) continue;
+            const char* name = OEConfig::RowString("fleet", i, "id", "");
+            const char* proto = OEConfig::RowString("fleet", i, "vehicle", "");
+            if (proto[0] == 0 || name[0] == 0) continue;
+            GameObjectList existing = Game::GetGameObjects(name);
+            if (existing.GetNumObjects() > 0) continue;
+            Vector pos = fallback;
+            const char* marker = OEConfig::RowString("fleet", i, "spawn", "");
+            int point = OEMarkers::Find(NULL, marker);
+            if (point >= 0) pos = OEMarkers::Position(NULL, point);
+            else if (marker[0] != 0) {
+                ActorList points(marker);
+                if (points.GetNumActors() == 0) {
+                    OECoreLog::Warn("spawn", marker);
+                    continue;
+                }
+                pos = points.GetActor(0)->GetPosition();
+            }
+            Vehicle v = OECoreSpawn::NewVehicle(proto, name, pos, OECoreConfig::SpawnRadius());
+            if (!v.IsValid()) continue;
+            if (point >= 0) {
+                Vector dir = OEMarkers::Forward(NULL, point);
+                v.SetRotation(dir.x, -dir.y, 0.0f, dir.y, dir.x, 0.0f, 0.0f, 0.0f, 1.0f);
+            }
+            v.SetPlayerMP(player);
+            v.SetSelectable(true);
+            v.SetCommandable(true);
+            OECoreVehicle::PutInService(&v);
+            OEData::SetVector(&v, "core.station.position", v.GetPosition());
+            OECoreVehicle::SetAlarmed(&v, OEConfig::RowBool("fleet", i, "alarmed", false));
+            float rotation[9];
+            v.GetRotation(rotation[0], rotation[1], rotation[2], rotation[3], rotation[4],
+                          rotation[5], rotation[6], rotation[7], rotation[8]);
+            OEData::SetVector(&v, "core.station.facing", Vector(rotation[0], rotation[3], 0.0f));
+            v.RemoveCommand("MoveTo");
+            v.RemoveCommand("MoveToOrient");
+            v.AssignCommand("OECoreDrive");
+            v.AssignCommand("OECoreReturn");
+            const char* crew = OEConfig::RowString("fleet", i, "crew", "");
+            int seats = OEConfig::RowInt("fleet", i, "seats", 0);
+            for (int j = 0; j < seats && v.GetFreePassengers() > 0 && crew[0] != 0; j++) {
+                char label[128];
+                snprintf(label, 128, "%s_%i", name, j + 1);
+                const char* driver = OEConfig::RowString("fleet", i, "machinist", "");
+                bool machinist = j == 0 && driver[0] != 0;
+                Person p = OECoreSpawn::NewPerson(machinist ? driver : crew, label, pos, OECoreConfig::SpawnRadius());
+                if (!p.IsValid()) break;
+                p.SetPlayerMP(v.GetPlayerMP());
+                p.SetSelectable(true);
+                p.SetCommandable(true);
+                p.AssignCommand("MoveTo");
+                if (machinist) OETags::Add(&p, "core.machinist");
+                if (machinist || OEConfig::RowBool("vehicles", OECoreTables::VehicleRow(&v), "generator_anyone", false))
+                    p.AssignCommand("OECoreGenerator");
+                // The native equipment button replaces the command bar while open.
+                p.RemoveCommand("GetFirehose");
+                p.RemoveCommand("GetShears");
+                p.RemoveCommand("GetAxe");
+                p.RemoveCommand("GetEmcase");
+                p.RemoveCommand("GetExtinguisher");
+                p.RemoveCommand("RemoveEquipment");
+                p.AssignCommand("OECoreEquipGetExtinguisher");
+                p.AssignCommand("OECoreEquipGetFirehose");
+                p.AssignCommand("OECoreUseExtinguisher");
+                p.AssignCommand("OECoreReturnEquipment");
+                if (!v.AddPassenger(p)) {
+                    Game::RemoveGameObject(&p);
+                    break;
+                }
+                OECoreVehicle::AssignCrew(&p, &v);
+            }
+            OEData::SetInt(&v, "core.station.crew", v.GetNumPassengers());
+        }
+    }
+};
+// <<< OECore helper: vehicle/OECoreFleet
+
 bool OnLoad()
 {
     if (OEData::GetGlobalBool("core.demo.started", false)) return true;
@@ -7,18 +530,15 @@ bool OnLoad()
     Game::SetGlobalEventFrequencyFactor(0.0f);
     for (int i = 0; i < OEConfig::RowCount("stations"); i++) {
         const char* name = OEConfig::RowString("stations", i, "id", "");
-        float x = OEConfig::RowFloat("stations", i, "x", 0.0f);
-        float y = OEConfig::RowFloat("stations", i, "y", 0.0f);
-        float z = OEConfig::RowFloat("stations", i, "z", 0.0f);
-        Vector road = OEQuery::NearestRoadPoint(Vector(x, y, z));
-        GameObject marker = Game::CreateObject("mod:Prototypes/Objects/Street/hydrant01.e4p", name);
-        if (!marker.IsValid()) continue;
-        Vector offset(450.0f, 450.0f, 0.0f);
-        marker.SetPosition(road + offset);
-        marker.SetPlayerMP(1);
-        OEData::SetVector(&marker, "core.start.position", road);
-        OEData::SetString(&marker, "core.start.station", name);
-        Game::ExecuteCommand("OECoreStart", &marker, &marker);
+        int point = OEMarkers::Find(NULL, name);
+        Vector road = OEMarkers::Position(NULL, point);
+        if (point < 0) {
+            float x = OEConfig::RowFloat("stations", i, "x", 0.0f);
+            float y = OEConfig::RowFloat("stations", i, "y", 0.0f);
+            float z = OEConfig::RowFloat("stations", i, "z", 0.0f);
+            road = OEQuery::NearestRoadPoint(Vector(x, y, z));
+        }
+        OECoreFleet::Spawn(name, road, 1);
         GameObjectList fleet = Game::GetGameObjects("OECoreEngine");
         if (fleet.GetNumObjects() > 0) {
             fleet.GetObject(0)->AssignCommand("OECoreDrill");

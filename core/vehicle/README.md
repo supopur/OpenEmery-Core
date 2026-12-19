@@ -90,8 +90,8 @@ arrival within 500 units, the vehicle takes that rotation. Cancel, replacement,
 damage that destroys the unit and return orders discard the marker.
 
 `OECoreReturn` requires an alarmed, intact vehicle with a home, no patients,
-no used hose connectors, no installed ladder and no deployed mast. It starts
-recall when assigned crew are outside. A matching `OECoreVehicleMounted` event
+no used hose connectors and no installed ladder. It starts
+recall when crew are outside or the hardware needs stowing. A matching `OECoreVehicleMounted` event
 rechecks crew identity and equipment before departure. A 90-second boarding
 timeout cancels the pending return and raises `OECoreBoardingFailed`.
 Cancelling a pending return lets the crew finish boarding. A new driving order
@@ -187,61 +187,35 @@ Replaces `VCmdUpgrade`.
 
 ---
 
-## `OECoreMast` (replaces `VCmdLichtmast.script`)
+## Compartments, generator and light mast
 
-Replaces `VCmdLiMa`, `TurnLM`, `RWLightOff`, and `RWLightOff02`.
+The [HLF marker file](../../tests/playground/1_HLF_1.oemarkers.toml) defines the
+walk order, standing positions, facing, door names and inventory. The same prototype
+file serves every HLF of that type. `OEMarkers::ForItem` resolves a key directly.
+`OECoreTables::Inventory` initializes stock on each unit. Only the remaining counts
+change during play. The optional compartment panel refreshes on
+`OECoreCompartmentsChanged` and closes on deselection.
 
-### What the player sees
-- On an alarmed vehicle with a light mast: a `floodlight` button deploys the mast at the
-  vehicle's `LM` child position, hides the stowed mast child, locks vehicle movement
-  (`MoveTo`), and replaces/enables an aim-and-retract command (`lightoff` / `Aim`).
-- Clicking the ground/an object aims the deployed mast toward that point and turns on
-  its special lights.
-- Clicking the vehicle itself turns off the special lights, animates the mast retracting,
-  deletes the mast object, restores the stowed `LM` child, and re-enables `MoveTo`.
+`OECoreGenerator` requires empty hands, a stationary target with a generator marker
+and the `core.machinist` role unless `generator_anyone` is set. The person walks to
+the marker, turns along its local forward axis and operates the unit. The shutter
+and PU open, a vehicle-owned looping WAV starts and after two seconds the generator
+is ready. `core.generator.phase` is absent while off, 1 starting, 2 running or 3
+stopping. Shutdown awaits `OECoreMastRetracted` if needed, stops the sound,
+retracts PU and raises `OECoreGeneratorStopped`. The compartment remains open.
 
-### When it is possible (`CheckPossible` / `CheckTarget`)
-- Deploy (`OECoreMast` when stowed):
-  - `CheckPossible`: `Caller` is a valid vehicle and is alarmed.
-  - `CheckTarget`: `Caller == Target` (`RESTRICT_SELFEXECUTE`).
-  - Inside `PushActions`: requires generator running (`OEData::GetBool(v, "core.generator.on")`
-    replacing `GENERATOR_ON`), otherwise shows a hint (`FHint_7` equivalent) and aborts.
-- Aim / Retract (when deployed):
-  - `CheckPossible`: `Caller` is a valid vehicle with `core.mast.deployed == true`.
-  - `CheckTarget`: `Target` is valid (`ACTOR_VEHICLE` self-click to retract, or
-    `ACTOR_FLOOR | ACTOR_OBJECT | ACTOR_VIRTUAL | ACTOR_HOUSE | ACTOR_OPEN_HOUSE | ACTOR_VEHICLE`
-    to aim).
+`OECoreMast` places the configured mast at LM, hides the original child and
+keeps the vehicle selected. The deployed model uses the close morph to extend.
+`AnimationFinished` enables aiming. Aiming turns the mast and switches on its
+special lights. Lowering turns the lights off, turns home, then folds with the
+open morph. The completion event removes the deployed object and restores LM.
 
-### Step-by-step behaviour
-1. **Deploy:**
-   - Disable `MoveTo` and set `core.mast.deployed = true`.
-   - Pick mast prototype (`THW` vs `BFE` from config/vehicle tag) and spawn it at
-     `v.GetChildPosition("LM")` with `PlayerMP` copied.
-   - Store `OEData::SetObject(v, "core.mast.obj", &mast)` (no shared-name `GetGameObjects`
-     scan needed).
-   - Play `"close"` animation, turn toward loadup direction, hide child `"LM"` on the
-     vehicle, and select the mast if the vehicle was selected.
-2. **Aim (non-self target):**
-   - Read `mast = OEData::GetObject(v, "core.mast.obj")`.
-   - Turn `mast` toward `Game::GetCommandPos()` at speed `3.0f` and call
-     `mast->EnableSpecialLights(true)`.
-3. **Retract (self target):**
-   - Disable special lights on `mast`, turn it back toward the vehicle's loadup
-     direction, align rotation to the vehicle, play `"open"` animation, and after the
-     animation delay (`OETimer`, 3.0 s) delete `mast`, re-enable child `"LM"` on the
-     vehicle, clear `core.mast.deployed` / `core.mast.obj`, and re-enable `MoveTo`.
-
-### State kept
-- `OEData::SetBool(v, "core.mast.deployed", ...)`
-- `OEData::SetObject(v, "core.mast.obj", mast)`
-- `OETimer` for the 1.0 s turn wait and 3.0 s retract animation wait.
-
-### Edge cases and known bugs in KH
-- `TurnLM` sets `SetRestrictions(RESTRICT_SELFEXECUTE)` in its constructor even though
-  `PushActions` uses non-self targets (`Game::GetCommandPos()`) to aim the floodlight.
-- `TurnLM` finds the mast by `Game::GetGameObjects(c.GetName())` and checking `!HasCommand("TurnLM") && HasCommand("LM")`, which breaks if two vehicles share a name or the mast `.e4p` lacks the `LM` command.
-
----
+Driving is locked during generator operation, mast deployment and physical stowage.
+Otherwise movement can close open shutters automatically or require manual closure.
+Recall sends the Maschinist to shut down power and close open shutters in file order
+while other passengers board. If no Maschinist is outside, the vehicle performs the
+shutdown and shutter sequence directly. Return rechecks hardware and crew before
+departure. A stalled stow raises `OECoreStowFailed` after 75 seconds.
 
 ## `OECoreChangeOutfit` (replaces `VCmdChange.script`)
 

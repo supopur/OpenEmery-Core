@@ -257,12 +257,22 @@ public:
 
     static void Inventory(GameObject* v)
     {
+        for (int marker = 0; marker < OEMarkers::Count(v); marker++) {
+            for (int j = 0; j < OEMarkers::ItemCount(v, marker); j++) {
+                const char* id = OEMarkers::Item(v, marker, j);
+                char stock[128];
+                snprintf(stock, 128, "core.equip.has.%s", id);
+                OETags::Add(v, stock);
+                snprintf(stock, 128, "core.equip.stock.%s", id);
+                OEData::SetInt(v, stock, OEMarkers::Capacity(v, marker, id));
+            }
+        }
         for (int i = 0; i < OEConfig::RowCount("equipment"); i++) {
             const char* proto = OEConfig::RowString("equipment", i, "vehicle", "");
             if (StrCompare(proto, v->GetPrototypeFileName()) != 0) continue;
             const char* item = OEConfig::RowString("equipment", i, "item", "");
             int count = OEConfig::RowInt("equipment", i, "count", 0);
-            if (item[0] == 0 || count <= 0) continue;
+            if (item[0] == 0 || count <= 0 || OEMarkers::ForItem(v, item) >= 0) continue;
             char key[128];
             snprintf(key, 128, "core.equip.has.%s", item);
             OETags::Add(v, key);
@@ -481,6 +491,10 @@ public:
         if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
             veh.AssignCommand("OECoreAdvisor");
         Game::ExecuteCommand("OECoreResponse", &veh, &veh);
+        if (OEConfig::RowBool("vehicles", row, "compartment_menu", false))
+            veh.AssignCommand("OECoreCompartments");
+        const char* mast = OEConfig::RowString("vehicles", row, "mast", "");
+        if (mast[0] != 0) veh.AssignCommand("OECoreMast");
         veh.AssignCommand("OECoreMount");
         veh.AssignCommand("OECoreDismount");
         const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");

@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: MIT-0
+// >>> OECore helper: vehicle/OECoreBay
+class OECoreBay
+{
+public:
+    static void Approach(GameObject* p, GameObject* v, int marker)
+    {
+        Vector pos = OEMarkers::Position(v, marker);
+        Vector dir = OEMarkers::Forward(v, marker);
+        Vector forward(dir.x * 100.0f, dir.y * 100.0f, dir.z * 100.0f);
+        p->PushActionMove(ACTION_NEWLIST, pos);
+        p->PushActionTurnTo(ACTION_APPEND, pos + forward);
+    }
+
+    static bool Near(GameObject* p, GameObject* v, int marker)
+    {
+        if (marker < 0 || !v->IsValid() || v->IsMoving()) return false;
+        Vector delta = p->GetPosition() - OEMarkers::Position(v, marker);
+        return delta.GetLen() < 100.0f;
+    }
+
+    static void Sound(GameObject* v, int marker, const char* sample)
+    {
+        char path[160];
+        snprintf(path, 160, "mod:Audio/FX/any/s%i/%s.wav", 1 + Math::rand() % 6, sample);
+        Audio::PlaySample3D(path, OEMarkers::Position(v, marker), false);
+    }
+
+    static void Set(GameObject* v, int marker, bool open)
+    {
+        const char* door = OEMarkers::Door(v, marker);
+        if (door[0] == 0 || OEAnimation::IsOpen(v, door) == open) return;
+        OEAnimation::Play(v, door, open, 1.0f);
+        Sound(v, marker, "GSound");
+        OEEvent::Raise("OECoreCompartmentsChanged", v);
+    }
+
+    static bool Open(GameObject* v, int marker)
+    {
+        const char* door = OEMarkers::Door(v, marker);
+        return door[0] != 0 && OEAnimation::IsOpen(v, door);
+    }
+
+    static bool AnyOpen(GameObject* v)
+    {
+        for (int i = 0; i < OEMarkers::Count(v); i++)
+            if (Open(v, i)) return true;
+        return false;
+    }
+
+    static bool Powered(GameObject* v)
+    {
+        return OEData::Has(v, "core.generator.phase") || OEData::Has(v, "core.mast.deployed");
+    }
+
+    static int Generator(GameObject* v)
+    {
+        int row = OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
+        return OEMarkers::Find(v, OEConfig::RowString("vehicles", row, "generator_marker", ""));
+    }
+};
+// <<< OECore helper: vehicle/OECoreBay
+
+// Absent = off, 1 starting, 2 running, 3 stopping (including mast retraction).
+object OECoreGenerator : CommandScript
+{
+    OECoreGenerator()
+    {
+        SetIcon("GeneratorStarten");
+        SetCursor("install");
+        SetPossibleCallers(ACTOR_PERSON);
+        SetValidTargets(ACTOR_VEHICLE);
+    }
+
+    bool CheckPossible(GameObject* Caller)
+    {
+        Person p(Caller);
+        return p.IsValid() && !p.IsInjured() && !p.IsDead() && p.GetEquipment() == EQUIP_NONE;
+    }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        Vehicle v(Target);
+        if (!CheckPossible(Caller) || !v.IsValid() || v.IsDestroyed() || v.IsMoving()) return false;
+        if (OECoreBay::Generator(&v) < 0 || OEData::Has(&v, "core.stowing")) return false;
+        int phase = OEData::GetInt(&v, "core.generator.phase", 0);
+        if (phase != 0 && phase != 2) return false;
+        int row = OEConfig::FindRow("vehicles", v.GetPrototypeFileName());
+        return OETags::Has(Caller, "core.machinist") || OEConfig::RowBool("vehicles", row, "generator_anyone", false);
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        Vehicle v(Target);
+        if (!v.IsValid()) return;
+        if (childID == 3) {
+            Stop(&v);
+            return;
+        }
+        if (!CheckTarget(Caller, Target, childID) || OEData::Has(&v, "core.return")) return;
+        int marker = OECoreBay::Generator(&v);
+        bool running = OEData::Has(&v, "core.generator.on");
+        if (childID == 0) {
+            OECoreBay::Approach(Caller, &v, marker);
+            Caller->PushActionSwitchAnim(ACTION_APPEND, "useextinguis");
+            Caller->PushActionExecuteCommand(ACTION_APPEND, "OECoreGenerator", &v, running ? 2 : 1, false);
+            Caller->PushActionWait(ACTION_APPEND, 2.0f);
+            Caller->PushActionSwitchAnim(ACTION_APPEND, "idle");
+            return;
+        }
+        Vector delta = Caller->GetPosition() - OEMarkers::Position(&v, marker);
+        if (delta.GetLen() >= 300.0f || running != (childID == 2)) return;
+        if (running) {
+            Stop(&v);
+            return;
+        }
+        OEData::SetInt(&v, "core.generator.phase", 1);
+        OECoreBay::Set(&v, marker, true);
+        OEAnimation::Play(&v, "PU", true, 1.0f);
+        int variant = 1 + OEData::GetGlobalInt("core.generator.variant", 0) % 4;
+        OEData::SetGlobalInt("core.generator.variant", variant);
+        char path[128];
+        snprintf(path, 128, "mod:Audio/FX/car sounds/generator_n_%i.wav", variant);
+        int sound = Audio::PlaySample3D(path, v.GetPosition(), true);
+        if (sound > 0) {
+            v.AttachSound(sound);
+            OEData::SetInt(&v, "core.generator.sound", sound);
+        }
+        OETimer::After(2.0f, "OECoreGenerator::Started", &v);
+    }
+
+    void Started(GameObject* v, int timer, int user)
+    {
+        if (OEData::GetInt(v, "core.generator.phase", 0) != 1) return;
+        OEData::SetInt(v, "core.generator.phase", 2);
+        OEData::SetBool(v, "core.generator.on", true);
+        OEEvent::Raise("OECoreGeneratorStarted", v);
+    }
+
+    void Stop(GameObject* v)
+    {
+        if (OEData::GetInt(v, "core.generator.phase", 0) == 3) return;
+        OEData::SetInt(v, "core.generator.phase", 3);
+        if (OEData::Has(v, "core.mast.deployed")) {
+            OEEvent::Subscribe("OECoreMastRetracted", "OECoreGenerator::PowerDown", v);
+            Game::ExecuteCommand("OECoreMast", v, v, 1);
+        } else PowerDown(v, 0, 0);
+    }
+
+    void PowerDown(GameObject* v, int sub, int user)
+    {
+        if (sub > 0) OEEvent::Unsubscribe(sub);
+        int sound = OEData::GetInt(v, "core.generator.sound", -1);
+        if (sound >= 0) Audio::StopSample(sound);
+        OEData::Remove(v, "core.generator.sound");
+        OEData::Remove(v, "core.generator.on");
+        OEAnimation::Play(v, "PU", false, 1.0f);
+        OETimer::After(1.0f, "OECoreGenerator::Stopped", v);
+    }
+
+    void Stopped(GameObject* v, int timer, int user)
+    {
+        OEData::Remove(v, "core.generator.phase");
+        OEEvent::Raise("OECoreGeneratorStopped", v);
+    }
+};

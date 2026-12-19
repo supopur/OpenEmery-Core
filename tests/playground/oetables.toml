@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: MIT-0
 [[stations]]
 id = "Station1"
-x = 0
-y = 0
-z = 0
 
 [[fleet]]
 id = "OECoreEngine"
 station = "Station1"
 vehicle = "mod:Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.e4p"
 crew = "mod:Prototypes/Persons/01 Feuerwehr Auenburg/FWM.e4p"
+spawn = "Station1"
+machinist = "mod:Prototypes/Persons/01 Feuerwehr Auenburg/FWM_MA.e4p"
 seats = 2
 alarmed = true
 horn = "mod:Audio/FX/car sounds/1_HLF_1/airhorn.wav"
@@ -31,17 +30,11 @@ attention_seconds = 3.0
 siren = "mod:Audio/FX/car sounds/1_HLF_1/siren.wav"
 scba = 2
 
-[[equipment]]
-id = "engine.extinguisher"
-vehicle = "mod:Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.e4p"
-item = "extinguisher"
-count = 2
-
-[[equipment]]
-id = "engine.hose"
-vehicle = "mod:Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.e4p"
-item = "firehose"
-count = 2
+compartment_menu = true
+close_on_move = true
+generator_marker = "G2"
+generator_anyone = false
+mast = "mod:Prototypes/Objects/_VehicleParts_childs/LM_BFE_OUT.e4p"
 
 [[outfits]]
 id = "scba"

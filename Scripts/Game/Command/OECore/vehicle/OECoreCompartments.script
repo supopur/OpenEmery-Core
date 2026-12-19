@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: MIT-0
+// >>> OECore helper: vehicle/OECoreBay
+class OECoreBay
+{
+public:
+    static void Approach(GameObject* p, GameObject* v, int marker)
+    {
+        Vector pos = OEMarkers::Position(v, marker);
+        Vector dir = OEMarkers::Forward(v, marker);
+        Vector forward(dir.x * 100.0f, dir.y * 100.0f, dir.z * 100.0f);
+        p->PushActionMove(ACTION_NEWLIST, pos);
+        p->PushActionTurnTo(ACTION_APPEND, pos + forward);
+    }
+
+    static bool Near(GameObject* p, GameObject* v, int marker)
+    {
+        if (marker < 0 || !v->IsValid() || v->IsMoving()) return false;
+        Vector delta = p->GetPosition() - OEMarkers::Position(v, marker);
+        return delta.GetLen() < 100.0f;
+    }
+
+    static void Sound(GameObject* v, int marker, const char* sample)
+    {
+        char path[160];
+        snprintf(path, 160, "mod:Audio/FX/any/s%i/%s.wav", 1 + Math::rand() % 6, sample);
+        Audio::PlaySample3D(path, OEMarkers::Position(v, marker), false);
+    }
+
+    static void Set(GameObject* v, int marker, bool open)
+    {
+        const char* door = OEMarkers::Door(v, marker);
+        if (door[0] == 0 || OEAnimation::IsOpen(v, door) == open) return;
+        OEAnimation::Play(v, door, open, 1.0f);
+        Sound(v, marker, "GSound");
+        OEEvent::Raise("OECoreCompartmentsChanged", v);
+    }
+
+    static bool Open(GameObject* v, int marker)
+    {
+        const char* door = OEMarkers::Door(v, marker);
+        return door[0] != 0 && OEAnimation::IsOpen(v, door);
+    }
+
+    static bool AnyOpen(GameObject* v)
+    {
+        for (int i = 0; i < OEMarkers::Count(v); i++)
+            if (Open(v, i)) return true;
+        return false;
+    }
+
+    static bool Powered(GameObject* v)
+    {
+        return OEData::Has(v, "core.generator.phase") || OEData::Has(v, "core.mast.deployed");
+    }
+
+    static int Generator(GameObject* v)
+    {
+        int row = OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
+        return OEMarkers::Find(v, OEConfig::RowString("vehicles", row, "generator_marker", ""));
+    }
+};
+// <<< OECore helper: vehicle/OECoreBay
+
+object OECoreCompartments : CommandScript
+{
+    OECoreCompartments()
+    {
+        SetIcon("fahrzeug_kontrollieren");
+        SetPossibleCallers(ACTOR_VEHICLE);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+        SetDeselectCaller(false);
+    }
+
+    bool CheckPossible(GameObject* Caller)
+    {
+        return Caller != NULL && Caller->IsValid() && !Caller->IsMoving() && OEMarkers::Count(Caller) > 0;
+    }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return CheckPossible(Caller) && Target != NULL && Target->GetID() == Caller->GetID();
+    }
+
+    void Refresh(GameObject* v, int sub, int user)
+    {
+        if (!OEData::Has(v, "core.bays.panel")) return;
+        for (int i = 0; i < OEMarkers::Count(v); i++) {
+            char key[96];
+            snprintf(key, 96, "core.bays.button.%i", i);
+            int button = OEData::GetInt(v, key, 0);
+            if (button <= 0) continue;
+            char label[256];
+            snprintf(label, 256, "%s  %s", OEMarkers::Name(v, i), OECoreBay::Open(v, i) ? "Close" : "Open");
+            OEUI::SetText(button, label);
+            for (int j = 0; j < OEMarkers::ItemCount(v, i); j++) {
+                const char* item = OEMarkers::Item(v, i, j);
+                snprintf(key, 96, "core.bays.label.%i.%i", i, j);
+                int line = OEData::GetInt(v, key, 0);
+                snprintf(key, 96, "core.equip.stock.%s", item);
+                snprintf(label, 256, "%s  %i/%i", item, OEData::GetInt(v, key, 0), OEMarkers::Capacity(v, i, item));
+                OEUI::SetText(line, label);
+            }
+        }
+    }
+
+    void Toggle(GameObject* v, int button, int marker)
+    {
+        if (!CheckPossible(v) || OEData::Has(v, "core.return") || OEData::Has(v, "core.stowing")) return;
+        if (marker == OECoreBay::Generator(v) && OECoreBay::Powered(v)) return;
+        OECoreBay::Set(v, marker, !OECoreBay::Open(v, marker));
+    }
+
+    void Close(GameObject* v, int sub, int user)
+    {
+        if (!OEData::Has(v, "core.bays.panel")) return;
+        OEUI::Destroy(OEData::GetInt(v, "core.bays.panel", 0));
+        OEEvent::Unsubscribe(OEData::GetInt(v, "core.bays.refresh", 0));
+        OEEvent::Unsubscribe(OEData::GetInt(v, "core.bays.dismiss", 0));
+        OEData::Remove(v, "core.bays.panel");
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (OEData::Has(Caller, "core.bays.panel")) {
+            Close(Caller, 0, 0);
+            return;
+        }
+        int panel = OEUI::Panel(OEUI::LEFT, "Compartments", OEData::GetLocalPlayer(), Caller);
+        OEData::SetInt(Caller, "core.bays.panel", panel);
+        for (int i = 0; i < OEMarkers::Count(Caller); i++) {
+            const char* door = OEMarkers::Door(Caller, i);
+            if (door[0] == 0) continue;
+            char key[96];
+            snprintf(key, 96, "core.bays.button.%i", i);
+            int button = OEUI::Button(panel, OEMarkers::Name(Caller, i), "OECoreCompartments::Toggle", door, i);
+            OEData::SetInt(Caller, key, button);
+            for (int j = 0; j < OEMarkers::ItemCount(Caller, i); j++) {
+                snprintf(key, 96, "core.bays.label.%i.%i", i, j);
+                OEData::SetInt(Caller, key, OEUI::Label(panel, OEMarkers::Item(Caller, i, j)));
+            }
+        }
+        OEUI::Button(panel, "Back", "OECoreCompartments::Close");
+        OEData::SetInt(Caller, "core.bays.refresh", OEEvent::Subscribe("OECoreCompartmentsChanged", "OECoreCompartments::Refresh", Caller));
+        OEData::SetInt(Caller, "core.bays.dismiss", OEEvent::Subscribe("Deselected", "OECoreCompartments::Close", Caller));
+        Refresh(Caller, 0, 0);
+    }
+};

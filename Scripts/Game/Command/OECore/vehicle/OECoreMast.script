@@ -256,12 +256,22 @@ public:
 
     static void Inventory(GameObject* v)
     {
+        for (int marker = 0; marker < OEMarkers::Count(v); marker++) {
+            for (int j = 0; j < OEMarkers::ItemCount(v, marker); j++) {
+                const char* id = OEMarkers::Item(v, marker, j);
+                char stock[128];
+                snprintf(stock, 128, "core.equip.has.%s", id);
+                OETags::Add(v, stock);
+                snprintf(stock, 128, "core.equip.stock.%s", id);
+                OEData::SetInt(v, stock, OEMarkers::Capacity(v, marker, id));
+            }
+        }
         for (int i = 0; i < OEConfig::RowCount("equipment"); i++) {
             const char* proto = OEConfig::RowString("equipment", i, "vehicle", "");
             if (StrCompare(proto, v->GetPrototypeFileName()) != 0) continue;
             const char* item = OEConfig::RowString("equipment", i, "item", "");
             int count = OEConfig::RowInt("equipment", i, "count", 0);
-            if (item[0] == 0 || count <= 0) continue;
+            if (item[0] == 0 || count <= 0 || OEMarkers::ForItem(v, item) >= 0) continue;
             char key[128];
             snprintf(key, 128, "core.equip.has.%s", item);
             OETags::Add(v, key);
@@ -480,6 +490,10 @@ public:
         if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
             veh.AssignCommand("OECoreAdvisor");
         Game::ExecuteCommand("OECoreResponse", &veh, &veh);
+        if (OEConfig::RowBool("vehicles", row, "compartment_menu", false))
+            veh.AssignCommand("OECoreCompartments");
+        const char* mast = OEConfig::RowString("vehicles", row, "mast", "");
+        if (mast[0] != 0) veh.AssignCommand("OECoreMast");
         veh.AssignCommand("OECoreMount");
         veh.AssignCommand("OECoreDismount");
         const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");
@@ -519,61 +533,108 @@ object OECoreMast : CommandScript
         SetIcon("floodlight");
         SetRestrictions(RESTRICT_SELFEXECUTE);
         SetPossibleCallers(ACTOR_VEHICLE);
+        SetDeselectCaller(false);
     }
 
     bool CheckPossible(GameObject* Caller)
     {
-        if (Caller == NULL || !Caller->IsValid()) return false;
-        if (!OECoreVehicle::IsAlarmed(Caller)) return false;
-        return !OEData::GetBool(Caller, "core.mast.deployed", false);
+        if (Caller == NULL || !Caller->IsValid() || Caller->IsMoving()) return false;
+        bool up = OEData::GetBool(Caller, "core.mast.ready", false);
+        SetIcon(up ? "lightoff" : "floodlight");
+        return OECoreVehicle::IsAlarmed(Caller) && !OEData::Has(Caller, "core.return") &&
+            !OEData::Has(Caller, "core.stowing") && (up || !OEData::Has(Caller, "core.mast.deployed"));
     }
 
-    bool CheckTarget(GameObject* Caller, Actor* Target, int childID) { return OECoreCheck::IsSelf(Caller, Target); }
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return OECoreCheck::IsSelf(Caller, Target);
+    }
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
-        if (Caller == NULL || !Caller->IsValid()) return;
-        Vehicle v(Caller);
-        if (!v.IsValid()) return;
-
-        if (!OEData::GetBool(&v, "core.generator.on", false)) {
-            OECoreText::Ticker(&v, "core.vehicle.need_generator");
+        if (OEData::Has(Caller, "core.mast.deployed")) {
+            if (OEData::Has(Caller, "core.mast.folding")) return;
+            OEData::SetBool(Caller, "core.mast.folding", true);
+            if (OEData::Has(Caller, "core.mast.ready")) Lower(Caller);
             return;
         }
-
-        const char* configured = OEConfig::RowString("vehicles", OECoreTables::VehicleRow(&v), "mast", "");
-        char mastProto[256];
-        snprintf(mastProto, 256, "%s", OEData::GetString(&v, "core.mast.proto", configured));
-        if (mastProto[0] == 0) {
-            OECoreLog::Warn("mast", "no core.mast.proto configured on vehicle");
+        if (childID != 0 || !CheckPossible(Caller)) return;
+        if (!OEData::GetBool(Caller, "core.generator.on", false)) {
+            OECoreText::Ticker(Caller, "core.vehicle.need_generator");
             return;
         }
+        int row = OECoreTables::VehicleRow(Caller);
+        const char* configured = OEConfig::RowString("vehicles", row, "mast", "");
+        const char* proto = OEData::GetString(Caller, "core.mast.proto", configured);
+        if (!Caller->HasChild("LM") || proto[0] == 0) return;
+        GameObject mast = Game::CreateObject(proto, "oecore_mast");
+        if (!mast.IsValid()) return;
+        mast.SetPosition(Caller->GetChildPosition("LM"));
+        mast.SetPlayerMP(Caller->GetPlayerMP());
+        mast.SetSelectable(false);
+        mast.SetRotation(Caller);
+        mast.EnableSpecialLights(false);
+        OEData::SetObject(Caller, "core.mast.obj", &mast);
+        OEData::SetObject(&mast, "core.mast.vehicle", Caller);
+        OEData::SetBool(Caller, "core.mast.deployed", true);
+        Caller->SetChildEnabled("LM", false);
+        OEEvent::Subscribe("AnimationFinished", "OECoreMast::Finished", &mast);
+        OEAnimation::Play(&mast, "", false, 2.0f);
+    }
 
-        if (v.HasCommand("MoveTo")) {
-            OEData::SetBool(&v, "core.mast.had_moveto", true);
-            v.RemoveCommand("MoveTo");
-        }
-        OEData::SetBool(&v, "core.mast.deployed", true);
-
-        Vector pos = v.GetChildPosition("LM");
-        GameObject mast = OECoreSpawn::NewObject(mastProto, "oecore_mast", pos, OECoreConfig::SpawnRadius());
-        if (!mast.IsValid()) {
-            OEData::Remove(&v, "core.mast.deployed");
-            if (OEData::GetBool(&v, "core.mast.had_moveto", false)) {
-                v.AssignCommand("MoveTo");
-                OEData::Remove(&v, "core.mast.had_moveto");
-            }
+    void Finished(GameObject* mast, int sub, int user)
+    {
+        GameObject* v = OEData::GetObject(mast, "core.mast.vehicle");
+        if (v == NULL || !v->IsValid()) {
+            mast->PushActionDeleteOwner(ACTION_NEWLIST);
             return;
         }
+        if (OEAnimation::IsOpen(mast, "")) {
+            OEEvent::Unsubscribe(sub);
+            mast->PushActionDeleteOwner(ACTION_NEWLIST);
+            Restore(v);
+        } else {
+            OEData::SetBool(v, "core.mast.ready", true);
+            if (OEData::Has(v, "core.mast.folding")) Lower(v);
+            else v->AssignCommand("OECoreMastAim");
+        }
+    }
 
-        mast.SetPlayerMP(v.GetPlayerMP());
-        OECoreRotation::CopyTurned(&mast, &v, 0.0f);
-        mast.SetAnimation("close");
-        OEData::SetObject(&v, "core.mast.obj", &mast);
+    void Restore(GameObject* v)
+    {
+        v->SetChildEnabled("LM", true);
+        v->RemoveCommand("OECoreMastAim");
+        OEData::Remove(v, "core.mast.ready");
+        OEData::Remove(v, "core.mast.obj");
+        OEData::Remove(v, "core.mast.deployed");
+        OEData::Remove(v, "core.mast.folding");
+        OEEvent::Raise("OECoreMastRetracted", v);
+    }
 
-        v.SetChildEnabled("LM", false);
-        v.AssignCommand("OECoreMastAim");
-        if (v.IsSelected()) mast.Select();
+    void Lower(GameObject* v)
+    {
+        v->RemoveCommand("OECoreMastAim");
+        OEData::Remove(v, "core.mast.ready");
+        GameObject* mast = OEData::GetObject(v, "core.mast.obj");
+        if (mast == NULL || !mast->IsValid()) {
+            Restore(v);
+            return;
+        }
+        mast->EnableSpecialLights(false);
+        mast->PushActionTurnTo(ACTION_NEWLIST, v->GetTargetPoint(v, TARGET_LOADUP), 3.0f);
+        OETimer::After(1.0f, "OECoreMast::Fold", v);
+    }
+
+    void Fold(GameObject* v, int timer, int user)
+    {
+        GameObject* mast = OEData::GetObject(v, "core.mast.obj");
+        if (mast == NULL || !mast->IsValid()) {
+            Restore(v);
+            return;
+        }
+        mast->ClearActions();
+        mast->SetRotation(v);
+        OEAnimation::Play(mast, "", true, 3.0f);
     }
 };
 
@@ -581,65 +642,26 @@ object OECoreMastAim : CommandScript
 {
     OECoreMastAim()
     {
-        SetIcon("lightoff");
+        SetIcon("aim");
         SetCursor("aim");
         SetPossibleCallers(ACTOR_VEHICLE);
-        SetValidTargets(ACTOR_FLOOR | ACTOR_OBJECT | ACTOR_VIRTUAL | ACTOR_HOUSE | ACTOR_OPEN_HOUSE |
-                        ACTOR_VEHICLE);
+        SetPriority(100);
+        SetDeselectCaller(false);
+        SetValidTargets(ACTOR_FLOOR | ACTOR_OBJECT | ACTOR_VIRTUAL | ACTOR_HOUSE | ACTOR_OPEN_HOUSE | ACTOR_VEHICLE);
     }
-
     bool CheckPossible(GameObject* Caller)
     {
-        if (Caller == NULL || !Caller->IsValid()) return false;
-        return OEData::GetBool(Caller, "core.mast.deployed", false);
+        return OEData::Has(Caller, "core.mast.ready");
     }
-
     bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
     {
-        if (Caller == NULL || !Caller->IsValid()) return false;
-        return true;
+        return CheckPossible(Caller) && !OECoreCheck::IsSelf(Caller, Target);
     }
-
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
-        if (Caller == NULL || !Caller->IsValid()) return;
         GameObject* mast = OEData::GetObject(Caller, "core.mast.obj");
-        if (mast == NULL || !mast->IsValid()) {
-            OEData::Remove(Caller, "core.mast.deployed");
-            OEData::Remove(Caller, "core.mast.obj");
-            return;
-        }
-
-        if (OECoreCheck::IsSelf(Caller, Target)) {
-            mast->EnableSpecialLights(false);
-            OECoreRotation::CopyTurned(mast, Caller, 0.0f);
-            mast->SetAnimation("open");
-            OETimer::After(3.0f, "OECoreMastAim::OnRetracted", Caller);
-            return;
-        }
-
-        Vector aimPos = Game::GetCommandPos();
-        mast->PushActionTurnTo(ACTION_NEWLIST, aimPos);
+        if (mast == NULL || !mast->IsValid() || !CheckPossible(Caller)) return;
+        mast->PushActionTurnTo(ACTION_NEWLIST, Game::GetCommandPos(), 3.0f);
         mast->EnableSpecialLights(true);
-    }
-
-    void OnRetracted(GameObject* Owner, int Timer, int User)
-    {
-        if (Owner == NULL || !Owner->IsValid()) return;
-        GameObject* mast = OEData::GetObject(Owner, "core.mast.obj");
-        if (mast != NULL && mast->IsValid()) {
-            mast->PushActionDeleteOwner(ACTION_NEWLIST);
-        }
-        Vehicle v(Owner);
-        if (v.IsValid()) {
-            v.SetChildEnabled("LM", true);
-            v.RemoveCommand("OECoreMastAim");
-            if (OEData::GetBool(&v, "core.mast.had_moveto", false)) {
-                v.AssignCommand("MoveTo");
-                OEData::Remove(&v, "core.mast.had_moveto");
-            }
-        }
-        OEData::Remove(Owner, "core.mast.obj");
-        OEData::Remove(Owner, "core.mast.deployed");
     }
 };
