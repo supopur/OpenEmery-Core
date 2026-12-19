@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT-0
+// The freeplay map supplies the roads. A hydrant marks each home position.
+bool OnLoad()
+{
+    if (OEData::GetGlobalBool("core.demo.started", false)) return true;
+    OEData::SetGlobalBool("core.demo.started", true);
+    Game::SetGlobalEventFrequencyFactor(0.0f);
+    for (int i = 0; i < OEConfig::RowCount("stations"); i++) {
+        const char* name = OEConfig::RowString("stations", i, "id", "");
+        float x = OEConfig::RowFloat("stations", i, "x", 0.0f);
+        float y = OEConfig::RowFloat("stations", i, "y", 0.0f);
+        float z = OEConfig::RowFloat("stations", i, "z", 0.0f);
+        Vector road = OEQuery::NearestRoadPoint(Vector(x, y, z));
+        GameObject marker = Game::CreateObject("mod:Prototypes/Objects/Street/hydrant01.e4p", name);
+        if (!marker.IsValid()) continue;
+        Vector offset(450.0f, 450.0f, 0.0f);
+        marker.SetPosition(road + offset);
+        marker.SetPlayerMP(1);
+        OEData::SetVector(&marker, "core.start.position", road);
+        OEData::SetString(&marker, "core.start.station", name);
+        Game::ExecuteCommand("OECoreStart", &marker, &marker);
+        GameObjectList fleet = Game::GetGameObjects("OECoreEngine");
+        if (fleet.GetNumObjects() > 0) {
+            fleet.GetObject(0)->AssignCommand("OECoreDrill");
+            fleet.GetObject(0)->AssignCommand("OECoreDrillIgnite");
+        }
+        if (i == 0) Camera::LookAtPoint(road, true, 0.0f, 0.0f);
+    }
+    return true;
+}

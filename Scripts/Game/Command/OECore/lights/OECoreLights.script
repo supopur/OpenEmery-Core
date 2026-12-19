@@ -1,0 +1,428 @@
+// SPDX-License-Identifier: MIT-0
+// >>> OECore helper: tables/OECoreTables
+class OECoreTables
+{
+public:
+    static int VehicleRow(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return -1;
+        return OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
+    }
+
+    static int Capacity(GameObject* v, const char* suit, int fallback)
+    {
+        char key[128];
+        snprintf(key, 128, "core.vehicle.cap.%s", suit);
+        int n = OEConfig::RowInt("vehicles", VehicleRow(v), suit, fallback);
+        return OEData::GetInt(v, key, n);
+    }
+
+    static void Inventory(GameObject* v)
+    {
+        for (int i = 0; i < OEConfig::RowCount("equipment"); i++) {
+            const char* proto = OEConfig::RowString("equipment", i, "vehicle", "");
+            if (StrCompare(proto, v->GetPrototypeFileName()) != 0) continue;
+            const char* item = OEConfig::RowString("equipment", i, "item", "");
+            int count = OEConfig::RowInt("equipment", i, "count", 0);
+            if (item[0] == 0 || count <= 0) continue;
+            char key[128];
+            snprintf(key, 128, "core.equip.has.%s", item);
+            OETags::Add(v, key);
+            snprintf(key, 128, "core.equip.stock.%s", item);
+            OEData::SetInt(v, key, count);
+        }
+    }
+};
+// <<< OECore helper: tables/OECoreTables
+
+// >>> OECore helper: lights/OECoreLights
+// requires: tables/OECoreTables
+class OECoreLights
+{
+public:
+    static bool Available(GameObject* v)
+    {
+        return v != NULL && v->IsValid() && OEData::GetBool(v, "core.vehicle.alarmed", false);
+    }
+
+    static bool IsSirenOn(GameObject* v)
+    {
+        return OEData::GetInt(v, "core.siren", 0) > 0;
+    }
+
+    static void Speed(GameObject* v, bool emergency)
+    {
+        int row = OECoreTables::VehicleRow(v);
+        if (emergency) v->SetSpeed(OEConfig::RowFloat("vehicles", row, "emergency_speed", 6.5f));
+        else v->SetSpeed(OEConfig::RowFloat("vehicles", row, "civilian_speed", 5.0f));
+    }
+
+    static void Headlights(GameObject* v, bool on)
+    {
+        v->EnableHeadLights(on);
+        OEData::SetBool(v, "core.headlights", on);
+    }
+
+    static void Stop(GameObject* v)
+    {
+        int timer = OEData::GetInt(v, "core.siren.burst", 0);
+        if (timer > 0) OETimer::Cancel(timer);
+        OEData::Remove(v, "core.siren.burst");
+        int horn = OEData::GetInt(v, "core.horn", 0);
+        if (horn > 0) Audio::StopSample(horn);
+        OEData::Remove(v, "core.horn");
+        int sound = OEData::GetInt(v, "core.siren", 0);
+        if (sound <= 0) return;
+        OEData::Remove(v, "core.siren");
+        Audio::StopSample(sound);
+        OELights::SetResponse(v, v->IsBlueLightEnabled(), false);
+    }
+
+    static void Blue(GameObject* v, bool on)
+    {
+        if (!on) Stop(v);
+        if (on) Headlights(v, true);
+        OELights::SetResponse(v, on, IsSirenOn(v));
+        Speed(v, on);
+        OEData::Remove(v, "core.drive.autoBlue");
+    }
+
+    static void Siren(GameObject* v, bool on)
+    {
+        if (!on) {
+            Stop(v);
+            return;
+        }
+        if (IsSirenOn(v)) return;
+        const char* path = OEConfig::RowString("vehicles", OECoreTables::VehicleRow(v), "siren", "");
+        if (path[0] == 0) return;
+        int handle = Audio::PlaySample3D(path, v->GetPosition(), true);
+        if (handle <= 0) return;
+        v->AttachSound(handle);
+        OEData::SetInt(v, "core.siren", handle);
+        if (!v->IsBlueLightEnabled()) Blue(v, true);
+        else OELights::SetResponse(v, true, true);
+    }
+
+    static void Hazard(GameObject* v, bool on)
+    {
+        v->EnableBlinker(on ? BLT_BOTH : BLT_NONE);
+    }
+
+    static void Reset(GameObject* v, bool blue)
+    {
+        Stop(v);
+        v->EnableTrafficLight(TLT_NONE);
+        Headlights(v, false);
+        Hazard(v, false);
+        v->EnableSpecialLights(false);
+        Blue(v, blue);
+    }
+};
+// <<< OECore helper: lights/OECoreLights
+
+// One set of subscriptions per vehicle, owned by this command script.
+object OECoreResponse : CommandScript
+{
+    void PushActions(GameObject* v, Actor* target, int childID)
+    {
+        if (OEData::GetBool(v, "core.response.ready", false)) return;
+        int row = OECoreTables::VehicleRow(v);
+        OEData::SetBool(v, "core.auto", OEConfig::RowBool("vehicles", row, "automatic", true));
+        OEData::SetFloat(v, "oe.response.approach", OEConfig::RowFloat("vehicles", row, "approach_distance", 400.0f));
+        OEData::SetBool(v, "oe.response.yield", OEConfig::RowBool("vehicles", row, "yield_traffic", true));
+        OEEvent::Subscribe("Arrived", "OECoreResponse::Finish", v);
+        OEEvent::Subscribe("ResponseInterrupted", "OECoreResponse::Finish", v);
+        OEEvent::Subscribe("ResponseApproach", "OECoreResponse::Approach", v);
+        OEEvent::Subscribe("ResponseBlocked", "OECoreResponse::Blocked", v);
+        OEEvent::Subscribe("SoundEnded", "OECoreResponse::SoundEnded", v);
+        OEEvent::Subscribe("Damaged", "OECoreResponse::Damaged", v);
+        OEData::SetBool(v, "core.response.ready", true);
+    }
+
+    void Finish(GameObject* v, int sub, int user)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        OECoreLights::Stop(v);
+        if (OEData::GetBool(v, "core.drive.autoBlue", false)) OECoreLights::Blue(v, false);
+        if (!OEData::GetBool(v, "core.drive.active", false)) return;
+        OEData::Remove(v, "core.drive.active");
+        OECoreLights::Speed(v, v->IsBlueLightEnabled());
+        Vehicle vehicle(v);
+        if (user == 1 && vehicle.GetNumTransported() == 0)
+            OEEvent::Raise("OECoreRadioStatus", v, OECoreLights::Available(v) ? 4 : 2);
+    }
+
+    void Damaged(GameObject* v, int sub, int user)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        Vehicle vehicle(v);
+        if (vehicle.GetEnergy() <= 0 || vehicle.IsDestroyed()) OECoreLights::Blue(v, false);
+    }
+
+    void Approach(GameObject* v, int sub, int user)
+    {
+        if (v != NULL && v->IsValid()) OECoreLights::Stop(v);
+    }
+
+    void SoundEnded(GameObject* v, int sub, int handle)
+    {
+        if (v == NULL || !v->IsValid() || handle <= 0) return;
+        int siren = OEData::GetInt(v, "core.siren", 0);
+        if (handle == siren) OECoreLights::Stop(v);
+        if (handle != OEData::GetInt(v, "core.horn", 0)) return;
+        OEData::Remove(v, "core.horn");
+        if (siren > 0) Audio::SetVolume(siren, 1.0f);
+    }
+
+    void EndBurst(GameObject* v, int timer, int user)
+    {
+        if (v == NULL || !v->IsValid()) return;
+        if (timer != OEData::GetInt(v, "core.siren.burst", 0)) return;
+        OEData::Remove(v, "core.siren.burst");
+        OECoreLights::Stop(v);
+    }
+
+    void Blocked(GameObject* v, int sub, int user)
+    {
+        if (!OECoreLights::Available(v) || !v->IsBlueLightEnabled()) return;
+        if (OEData::Has(v, "core.horn") || OEData::Has(v, "core.siren.burst")) return;
+        int row = OECoreTables::VehicleRow(v);
+        float seconds = OEConfig::RowFloat("vehicles", row, "attention_seconds", 0.0f);
+        // Prefer a short normal siren on a quiet run. A zero duration selects horn only.
+        if (!OECoreLights::IsSirenOn(v) && seconds > 0.0f) {
+            OECoreLights::Siren(v, true);
+            if (OECoreLights::IsSirenOn(v)) {
+                int timer = OETimer::After(seconds, "OECoreResponse::EndBurst", v);
+                if (timer > 0) OEData::SetInt(v, "core.siren.burst", timer);
+                else OECoreLights::Stop(v);
+                return;
+            }
+        }
+        const char* path = OEConfig::RowString("vehicles", row, "horn", "");
+        if (path[0] == 0) return;
+        int horn = Audio::PlaySample3D(path, v->GetPosition(), false);
+        if (horn <= 0) return;
+        v->AttachSound(horn);
+        OEData::SetInt(v, "core.horn", horn);
+        int siren = OEData::GetInt(v, "core.siren", 0);
+        if (siren > 0 && OEConfig::RowBool("vehicles", row, "horn_interrupts", true))
+            Audio::SetVolume(siren, 0.0f);
+    }
+};
+
+object OECoreDrive : CommandScript
+{
+    OECoreDrive()
+    {
+        SetIcon("moveto");
+        SetCursor("sendto");
+        SetPossibleCallers(ACTOR_VEHICLE);
+        SetValidTargets(ACTOR_FLOOR | ACTOR_OBJECT | ACTOR_VIRTUAL);
+        SetDeselectCaller(false);
+        SetHighlightingEnabled(false);
+    }
+
+    bool CheckPossible(GameObject* Caller)
+    {
+        Vehicle v(Caller);
+        return v.IsValid() && v.GetNumPassengers() > 0 && !OEData::GetBool(Caller, "core.mast.deployed", false);
+    }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        MoveResult move = Commands::CheckMoveConditions(Caller, Target, childID);
+        return CheckPossible(Caller) && move.Mode == MOVE_TO_POSITION;
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (!CheckPossible(Caller)) return;
+        MoveResult move = Commands::CheckMoveConditions(Caller, Target, childID);
+        if (move.Mode != MOVE_TO_POSITION) return;
+        int row = OECoreTables::VehicleRow(Caller);
+        Vector delta = move.Target - Caller->GetPosition();
+        bool automatic = OECoreLights::Available(Caller) && OEData::GetBool(Caller, "core.auto", true);
+        OECoreLights::Hazard(Caller, false);
+        Caller->EnableSpecialLights(false);
+        if (Input::RCtrlPressed()) {
+            OECoreLights::Blue(Caller, false);
+        } else if (!automatic) {
+            OECoreLights::Speed(Caller, false);
+        } else if (delta.GetLen() > OEConfig::RowFloat("vehicles", row, "response_distance", 800.0f)) {
+            if (!Caller->IsBlueLightEnabled()) {
+                OECoreLights::Blue(Caller, true);
+                OEData::SetBool(Caller, "core.drive.autoBlue", true);
+            }
+            OECoreLights::Speed(Caller, true);
+            OECoreLights::Siren(Caller, true);
+            OEEvent::Raise("OECoreRadioStatus", Caller, 3);
+        } else {
+            Caller->SetSpeed(OEConfig::RowFloat("vehicles", row, "short_speed", 3.0f));
+        }
+        OEData::SetBool(Caller, "core.drive.active", true);
+        Caller->PushActionMove(ACTION_NEWLIST, move.Target, true);
+    }
+};
+
+object OECoreBlueLights : CommandScript
+{
+    OECoreBlueLights()
+    {
+        SetIcon("flashinglightson");
+        SetPossibleCallers(ACTOR_VEHICLE);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+
+    bool CheckPossible(GameObject* Caller)
+    {
+        if (!(OECoreLights::Available(Caller))) return false;
+        SetIcon(Caller->IsBlueLightEnabled() ? "lightoff" : "flashinglightson");
+        return true;
+    }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return CheckPossible(Caller) && Target != NULL && Target->GetID() == Caller->GetID();
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (CheckPossible(Caller)) OECoreLights::Blue(Caller, !(Caller->IsBlueLightEnabled()));
+    }
+};
+
+object OECoreHazard : CommandScript
+{
+    OECoreHazard()
+    {
+        SetIcon("warningon");
+        SetPossibleCallers(ACTOR_VEHICLE);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+
+    bool CheckPossible(GameObject* Caller)
+    {
+        if (!(OECoreLights::Available(Caller))) return false;
+        SetIcon(Caller->GetBlinkerStatus() == BLT_BOTH ? "stop" : "warningon");
+        return true;
+    }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return CheckPossible(Caller) && Target != NULL && Target->GetID() == Caller->GetID();
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (CheckPossible(Caller)) OECoreLights::Hazard(Caller, !(Caller->GetBlinkerStatus() == BLT_BOTH));
+    }
+};
+
+object OECoreHeadlights : CommandScript
+{
+    OECoreHeadlights()
+    {
+        SetIcon("lighton");
+        SetPossibleCallers(ACTOR_VEHICLE);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+
+    bool CheckPossible(GameObject* Caller)
+    {
+        if (!(OECoreLights::Available(Caller))) return false;
+        SetIcon(OEData::GetBool(Caller, "core.headlights", false) ? "lightoff" : "lighton");
+        return true;
+    }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return CheckPossible(Caller) && Target != NULL && Target->GetID() == Caller->GetID();
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (CheckPossible(Caller)) OECoreLights::Headlights(Caller, !(OEData::GetBool(Caller, "core.headlights", false)));
+    }
+};
+
+object OECoreSceneLights : CommandScript
+{
+    OECoreSceneLights()
+    {
+        SetIcon("floodlight");
+        SetPossibleCallers(ACTOR_VEHICLE);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+
+    bool CheckPossible(GameObject* Caller)
+    {
+        if (!(OECoreLights::Available(Caller))) return false;
+        SetIcon(Caller->IsSpecialLightEnabled() ? "lightoff" : "floodlight");
+        return true;
+    }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return CheckPossible(Caller) && Target != NULL && Target->GetID() == Caller->GetID();
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (CheckPossible(Caller)) Caller->EnableSpecialLights(!(Caller->IsSpecialLightEnabled()));
+    }
+};
+
+object OECoreSiren : CommandScript
+{
+    OECoreSiren()
+    {
+        SetIcon("sirenson");
+        SetPossibleCallers(ACTOR_VEHICLE);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+
+    bool CheckPossible(GameObject* Caller)
+    {
+        if (!(OECoreLights::Available(Caller))) return false;
+        SetIcon(OECoreLights::IsSirenOn(Caller) ? "stop" : "sirenson");
+        return true;
+    }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return CheckPossible(Caller) && Target != NULL && Target->GetID() == Caller->GetID();
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (CheckPossible(Caller)) OECoreLights::Siren(Caller, !(OECoreLights::IsSirenOn(Caller)));
+    }
+};
+
+object OECoreAutoSiren : CommandScript
+{
+    OECoreAutoSiren()
+    {
+        SetIcon("autosirenon");
+        SetPossibleCallers(ACTOR_VEHICLE);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+
+    bool CheckPossible(GameObject* Caller)
+    {
+        if (!(Caller != NULL && Caller->IsValid())) return false;
+        SetIcon(OEData::GetBool(Caller, "core.auto", true) ? "autosirenoff" : "autosirenon");
+        return true;
+    }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return CheckPossible(Caller) && Target != NULL && Target->GetID() == Caller->GetID();
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (CheckPossible(Caller)) OEData::SetBool(Caller, "core.auto", !(OEData::GetBool(Caller, "core.auto", true)));
+    }
+};

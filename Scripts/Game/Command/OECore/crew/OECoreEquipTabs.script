@@ -171,6 +171,24 @@ public:
     static void Take(GameObject* person)
     {
         if (person == NULL || !person->IsValid()) return;
+        int spray = OEData::GetInt(person, "core.equip.spray", 0);
+        if (spray > 0) {
+            OETimer::Cancel(spray);
+            OEData::Remove(person, "core.equip.spray");
+            OEData::Remove(person, "core.equip.pending_target");
+            OEData::Remove(person, "core.equip.ext_ticks");
+        }
+        int timer = OEData::GetInt(person, "core.equip.pickup", 0);
+        if (timer > 0) OETimer::Cancel(timer);
+        OEData::Remove(person, "core.equip.pickup");
+        OEData::Remove(person, "core.equip.pending_veh");
+        OEData::Remove(person, "core.equip.pending_type");
+        GameObject* source = Source(person);
+        if (source != NULL && source->IsValid() && OEData::GetBool(person, "core.equip.reserved", false)) {
+            const char* item = Carried(person);
+            SetStock(source, item, Stock(source, item) + 1);
+        }
+        OEData::Remove(person, "core.equip.reserved");
         OEData::Remove(person, "core.equip.item");
         OEData::Remove(person, "core.equip.source");
         OEData::Remove(person, "core.equip.busy");
@@ -258,7 +276,7 @@ object OECoreEquipTab1 : CommandScript
 {
     OECoreEquipTab1()
     {
-        SetIcon("ICON_EG1");
+        SetIcon("get");
         SetPriority(-1000);
         SetPossibleCallers(ACTOR_PERSON);
         SetRestrictions(RESTRICT_SELFEXECUTE);

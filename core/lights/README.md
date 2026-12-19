@@ -1,14 +1,30 @@
-# Lights and siren (stub, no code yet)
+# Emergency response
 
-**Purpose:** blue lights, hazard lights, rear warning bar, siren and the emergency speed rule.
-Only the mod's siren is heard; it stops on arrival or when the vehicle stops.
+The [playground profile](../../tests/playground/oetables.toml) starts the HLF alarmed
+with automatic mode enabled. OECoreStart installs OECoreDrive on configured vehicles.
+At least one passenger is required. The driver qualification system is deferred.
 
-**Planned public surface:** commands `OECoreBlueLights`, `OECoreSiren`, `OECoreHazard`,
-`OECoreRearWarning` (each one button with a state); functions `Blue`, `Siren`, `IsSirenOn`,
-`Hazard`, `RearWarning`. State in `OEData` (`core.siren`, `core.blue`).
+| Control | Effect |
+|---|---|
+| Blue lights | Enables headlights and emergency speed. Switching off ends audio and restores civilian speed, leaving headlights unchanged. |
+| Siren | Plays the configured attached loop and enables blue lights. Manual playback can be started while stationary. |
+| Automatic | Sets the policy for the next order. The icon shows the action available. |
+| Headlights, hazards, scene | Independent controls. Driving clears hazards and scene lighting. |
+| Right Ctrl + move | Suppresses automatic response for this order and switches off emergency lights and audio. |
 
-**Waits for:** lights step 8 in the engine (rotating beacons, flash patterns). Stopping the
-siren on arrival is better with **E5** (timers) and **E6** (events).
+Vehicle settings use script speeds and world distances. With automatic mode enabled,
+moves longer than `response_distance` (800) use `emergency_speed` (6.5), while
+shorter moves use `short_speed` (3). Manual mode uses `civilian_speed` (5).
+The siren stops within `approach_distance` (400). Arrival or interruption releases
+lights activated by the order. Manually enabled blue lights stay on.
+OECoreRadioStatus carries 3 on automatic departure and 4 or 2 on successful arrival
+without patients, depending on alarm state.
 
-**Replaces in KH:** `Sirens.SCRIPT`, `VCmdLights`, `LADirectionalLights`, the siren stop in
-`move.script`, the "has siren" dummy commands and the helper objects with their 2 s loops.
+The engine handles beacons and civilian yielding. Set `yield_traffic = false` on a
+vehicle to disable yielding for it. A native ResponseBlocked event triggers one
+attention signal per blockage. On lights alone, positive `attention_seconds` plays
+a timed burst of the normal siren. Set this to 0 for horn-only operation.
+When already running a siren, the vehicle plays the configured `horn` once.
+Supply a WAV at `tests/AUBMP-OECore/Audio/FX/airhorn.wav` or change the path.
+Missing audio is skipped. With `horn_interrupts = true` the loop is muted until
+the horn ends. Set false to mix both sounds. No repeating timer polls the vehicle.

@@ -14,3 +14,14 @@ files changed** (`config/`, `ext/`, `strings/`). Breaking changes only in major 
   `OECoreText`, `OECoreRandom`, `OECoreSpawn`, `OECorePrototype`, `OECoreRotation`,
   `OECoreTime`, `OECorePlayer`, `OECoreCheck`, `OECoreList`.
 - `tools/oecore_sync.py` and the test mod.
+- TOML fleet, equipment and outfit configuration in `Config/oetables.toml`.
+- Blue lights, siren, hazard lights, rear warnings and emergency driving.
+- Vehicle startup, mounting, dismounting, station return, upgrades, mast and outfit commands.
+- Equipment tabs, pickup, inventory returns, use commands and a portable pump.
+- A freeplay drill and separate runner modes for staging, playing and checking the mod.
+
+**Changed**
+
+- The bundle requires OpenEmery's table, road point and response APIs. Existing
+  station OEData counts still take precedence over fleet rows. New command labels
+  are in `strings/OECore_en.xml`.

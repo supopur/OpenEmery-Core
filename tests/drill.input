@@ -1,0 +1,31 @@
+# OECore only. Run from a scratch folder for the screenshots.
+1 look OECoreEngine 3100
+1 select OECoreEngine
+2 command OECoreDrill
+3 command OECoreDismount
+4 look OECoreTarget 2000
+5 shot target.png
+5.5 look OECoreEngine 3100
+6 shot outside.png
+7 select OECoreEngine_1
+8 shot crew.png
+8.3 left 0.280 0.832
+9 shot equipment.png
+# Extinguisher, then back to the main commands.
+9.5 left 0.316 0.832
+10.5 left 0.280 0.832
+16 shot equipped.png
+17 look OECoreTarget 2000
+17.5 move 0.493 0.490
+18 command OECoreUseExtinguisher
+18.5 shot aim.png
+19 right 0.493 0.490
+42 shot treated.png
+43 select OECoreEngine
+44 command OECoreMount
+45 look OECoreEngine 3100
+58 shot recalled.png
+59 command OECoreDrillIgnite
+60 look OECoreTarget 2000
+63 shot burning.png
+64 quit

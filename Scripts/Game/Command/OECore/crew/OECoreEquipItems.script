@@ -235,6 +235,24 @@ public:
     static void Take(GameObject* person)
     {
         if (person == NULL || !person->IsValid()) return;
+        int spray = OEData::GetInt(person, "core.equip.spray", 0);
+        if (spray > 0) {
+            OETimer::Cancel(spray);
+            OEData::Remove(person, "core.equip.spray");
+            OEData::Remove(person, "core.equip.pending_target");
+            OEData::Remove(person, "core.equip.ext_ticks");
+        }
+        int timer = OEData::GetInt(person, "core.equip.pickup", 0);
+        if (timer > 0) OETimer::Cancel(timer);
+        OEData::Remove(person, "core.equip.pickup");
+        OEData::Remove(person, "core.equip.pending_veh");
+        OEData::Remove(person, "core.equip.pending_type");
+        GameObject* source = Source(person);
+        if (source != NULL && source->IsValid() && OEData::GetBool(person, "core.equip.reserved", false)) {
+            const char* item = Carried(person);
+            SetStock(source, item, Stock(source, item) + 1);
+        }
+        OEData::Remove(person, "core.equip.reserved");
         OEData::Remove(person, "core.equip.item");
         OEData::Remove(person, "core.equip.source");
         OEData::Remove(person, "core.equip.busy");
@@ -357,6 +375,16 @@ public:
             return;
         }
 
+        if (!OECoreEquip::CanTake(caller)) return;
+        char key[128];
+        snprintf(key, 128, "core.equip.stock.%s", itemName);
+        if (OEData::Has(veh, key)) {
+            if (!OECoreEquip::TakeStock(veh, itemName)) {
+                OECoreText::Ticker(caller, "core.equip.no_stock");
+                return;
+            }
+            OEData::SetBool(caller, "core.equip.reserved", true);
+        }
         OECoreEquip::SetBusy(caller, true);
         OECoreEquip::Give(caller, itemName, veh);
         OEData::SetObject(caller, "core.equip.pending_veh", veh);
@@ -364,7 +392,9 @@ public:
         p.PushActionMove(ACTION_NEWLIST, veh, passengerDoor ? TARGET_PASSENGERDOOR : TARGET_EQUIPMENTDOOR);
         p.PushActionTurnTo(ACTION_APPEND, veh);
         p.PushActionSwitchAnim(ACTION_APPEND, "treatinjured2");
-        OETimer::After(2.0f, "OECoreEquipOnTakeComplete", caller);
+        int timer = OETimer::After(2.0f, "OECoreEquipOnTakeComplete", caller);
+        if (timer > 0) OEData::SetInt(caller, "core.equip.pickup", timer);
+        else OECoreEquip::Take(caller);
     }
 };
 
@@ -373,13 +403,15 @@ void OECoreEquipOnTakeComplete(GameObject* Owner, int Timer, int User)
     if (Owner == NULL || !Owner->IsValid()) return;
     Person p(Owner);
     if (!p.IsValid()) return;
+    if (Timer != OEData::GetInt(Owner, "core.equip.pickup", 0)) return;
+    OEData::Remove(Owner, "core.equip.pickup");
     GameObject* veh = OEData::GetObject(Owner, "core.equip.pending_veh");
     int equipType = OEData::GetInt(Owner, "core.equip.pending_type", EQUIP_NONE);
     OEData::Remove(Owner, "core.equip.pending_veh");
     OEData::Remove(Owner, "core.equip.pending_type");
     if (veh != NULL && veh->IsValid() && equipType != EQUIP_NONE) {
-        p.PushActionGetEquipment(ACTION_APPEND, veh, equipType);
-    }
+        p.PushActionGetEquipment(ACTION_APPEND, veh, (EquipmentType)equipType);
+    } else OECoreEquip::Take(Owner);
     OECoreEquip::SetBusy(Owner, false);
 }
 
@@ -389,12 +421,11 @@ object OECoreEquipGetFirehose : CommandScript
     {
         SetIcon("getfirehose");
         SetCursor("getfirehose");
-        SetGroupID(30102);
+        SetGroupID(CGROUP_GETEQUIPMENT);
         SetPossibleCallers(ACTOR_PERSON);
         SetValidTargets(ACTOR_VEHICLE | ACTOR_PERSON);
     }
 
-    bool CheckGroupVisibility(GameObject* Caller) { return OECoreEquip::TabVisible(Caller, 1); }
     bool CheckPossible(GameObject* Caller) { return OECoreEquip::CanTake(Caller); }
     bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
     {
@@ -413,13 +444,12 @@ object OECoreEquipGetExtinguisher : CommandScript
     {
         SetIcon("getextinguisher");
         SetCursor("getextinguisher");
-        SetGroupID(30101);
+        SetGroupID(CGROUP_GETEQUIPMENT);
         SetPossibleCallers(ACTOR_PERSON);
         SetValidTargets(ACTOR_VEHICLE | ACTOR_PERSON);
         SetRestrictions(RESTRICT_NOTDESTROYED | RESTRICT_NOTBURNING);
     }
 
-    bool CheckGroupVisibility(GameObject* Caller) { return OECoreEquip::TabVisible(Caller, 1); }
     bool CheckPossible(GameObject* Caller) { return OECoreEquip::CanTake(Caller); }
     bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
     {
@@ -529,5 +559,44 @@ object OECoreEquipGetEmcase : CommandScript
             return;
         }
         OECoreEquipGetFlow::Execute(Caller, home, "core.equip.has.emcase", "emcase", EQUIP_EMERGENCY_CASE, true);
+    }
+};
+
+object OECoreReturnEquipment : CommandScript
+{
+    OECoreReturnEquipment()
+    {
+        SetIcon("drop");
+        SetPossibleCallers(ACTOR_PERSON);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+    bool CheckPossible(GameObject* Caller)
+    {
+        return OECoreEquip::Has(Caller) && !OECoreEquip::IsBusy(Caller);
+    }
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID) { return OECoreCheck::IsSelf(Caller, Target); }
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (!CheckPossible(Caller)) return;
+        GameObject* source = OECoreEquip::Source(Caller);
+        if (source == NULL || !source->IsValid()) {
+            OECoreEquip::Take(Caller);
+            Caller->PushActionRemoveEquipment(ACTION_NEWLIST);
+            return;
+        }
+        Caller->PushActionMove(ACTION_NEWLIST, source, TARGET_EQUIPMENTDOOR);
+        Caller->PushActionExecuteCommand(ACTION_APPEND, "OECoreStowEquipment", source, 0, false);
+    }
+};
+
+object OECoreStowEquipment : CommandScript
+{
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (Caller == NULL || !Caller->IsValid() || !OECoreEquip::Has(Caller)) return;
+        GameObject* source = OECoreEquip::Source(Caller);
+        if (source == NULL || !source->IsValid() || Caller->Distance(source) > 900.0f) return;
+        Caller->PushActionRemoveEquipment(ACTION_APPEND);
+        OECoreEquip::Take(Caller);
     }
 };

@@ -16,4 +16,21 @@
 <string name="core.vehicle.upgraded">Vehicle upgraded ({1} credits)</string>
 <string name="core.vehicle.need_generator">Start the generator first</string>
 <string name="core.vehicle.no_home">No home vehicle assigned</string>
+<string name="OECoreBlueLights">Toggle blue lights</string>
+<string name="OECoreSiren">Toggle siren</string>
+<string name="OECoreHazard">Toggle hazard lights</string>
+<string name="OECoreAutoSiren">Toggle automatic emergency response</string>
+<string name="OECoreSceneLights">Toggle scene lights</string>
+<string name="OECoreHeadlights">Toggle headlights</string>
+<string name="OECoreDrive">Drive to destination</string>
+<string name="OECoreReturn">Return to station</string>
+<string name="OECoreDismount">Unload crew</string>
+<string name="OECoreMount">Recall crew</string>
+<string name="OECoreEquipTab1">Fire equipment</string>
+<string name="OECoreEquipGetExtinguisher">Take extinguisher</string>
+<string name="OECoreEquipGetFirehose">Take fire hose</string>
+<string name="OECoreUseExtinguisher">Use extinguisher</string>
+<string name="OECoreReturnEquipment">Return equipment</string>
+<string name="OECoreDrill">Place smoking training car</string>
+<string name="OECoreDrillIgnite">Ignite training car</string>
 </strings>

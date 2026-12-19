@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT-0
+[[stations]]
+id = "Station1"
+x = 0
+y = 0
+z = 0
+
+[[fleet]]
+id = "OECoreEngine"
+station = "Station1"
+vehicle = "mod:Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.e4p"
+crew = "mod:Prototypes/Persons/01 Feuerwehr Auenburg/FWM.e4p"
+seats = 2
+alarmed = true
+
+[[vehicles]]
+id = "mod:Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.e4p"
+blue = false
+automatic = true
+emergency_speed = 6.5
+civilian_speed = 5.0
+short_speed = 3.0
+response_distance = 800.0
+approach_distance = 400.0
+yield_traffic = true
+attention_seconds = 3.0
+horn = "mod:Audio/FX/airhorn.wav"
+horn_interrupts = true
+siren = "mod:Audio/FX/car sounds/1_HLF_1/siren.wav"
+scba = 2
+
+[[equipment]]
+id = "engine.extinguisher"
+vehicle = "mod:Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.e4p"
+item = "extinguisher"
+count = 2
+
+[[equipment]]
+id = "engine.hose"
+vehicle = "mod:Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.e4p"
+item = "firehose"
+count = 2
+
+[[outfits]]
+id = "scba"
+prototype = "mod:Prototypes/Persons/01 Feuerwehr Auenburg/FWM_AGT.e4p"

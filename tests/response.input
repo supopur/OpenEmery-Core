@@ -1,0 +1,13 @@
+1 look OECoreEngine 4600
+1 select OECoreEngine
+2 command OECoreAutoSiren
+3 command OECoreBlueLights
+4 command OECoreSiren
+5 shot controls.png
+6 command OECoreBlueLights
+7 command OECoreAutoSiren
+8 command OECoreHazard
+9 command OECoreSceneLights
+10 right 0.415 0.720
+12 shot driving.png
+36 quit

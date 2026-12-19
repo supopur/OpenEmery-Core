@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT-0
+// Freeplay exercise. Reuse one stationary training car at each new drill site.
+object OECoreDrill : CommandScript
+{
+    OECoreDrill()
+    {
+        SetIcon("aim");
+        SetPossibleCallers(ACTOR_VEHICLE);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+    bool CheckPossible(GameObject* Caller) { return Caller != NULL && Caller->IsValid() && !Caller->IsMoving(); }
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return Caller != NULL && Target != NULL && Caller->GetID() == Target->GetID();
+    }
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (!CheckPossible(Caller)) return;
+        GameObject* old = OEData::GetGlobalObject("core.demo.target");
+        if (old != NULL && old->IsValid()) Game::RemoveGameObject(old);
+        Vehicle car = Game::CreateVehicle("mod:Prototypes/Vehicles/Civil - Cars/civilcar01_silver.e4p", "OECoreTarget");
+        if (!car.IsValid()) return;
+        Vector offset(950.0f, 0.0f, 0.0f);
+        Vector pos = Caller->GetPosition() + offset;
+        Game::FindFreePosition(&car, pos, 600.0f);
+        car.SetPosition(pos);
+        car.SetSmoking(true);
+        OEData::SetGlobalObject("core.demo.target", &car);
+    }
+};
+
+// Keep ignition manual so a smoke exercise cannot escalate while the player
+// is learning the equipment menu.
+object OECoreDrillIgnite : CommandScript
+{
+    OECoreDrillIgnite()
+    {
+        SetIcon("aimend");
+        SetPossibleCallers(ACTOR_VEHICLE);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+
+    bool CheckPossible(GameObject* Caller)
+    {
+        GameObject* target = OEData::GetGlobalObject("core.demo.target");
+        return target != NULL && target->IsValid() && !target->IsBurning();
+    }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return Caller != NULL && Target != NULL && Caller->GetID() == Target->GetID();
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (!CheckPossible(Caller)) return;
+        Vehicle car(OEData::GetGlobalObject("core.demo.target"));
+        car.Burn();
+        if (car.IsBurning()) car.SetSmoking(false);
+    }
+};

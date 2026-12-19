@@ -1,6 +1,6 @@
 # Crew and equipment
 
-**Status:** behaviour spec (no code yet).
+**Status:** Partially implemented. The example focuses on extinguisher pickup, use, return and crew recall.
 
 **Purpose:** manage who rides where and who carries what; taking and returning equipment
 from vehicles; using specialized gear (portable pump, standpipes, suction hoses,
@@ -39,6 +39,11 @@ config tables (module 2), and the engine's equipment functions.
 ---
 
 ## Equipment menu tabs (`OECoreEquipTab1..3`, replaces `FOXEG1..3`)
+
+The freeplay drill uses the native `CGROUP_GETEQUIPMENT` submenu for the hose and
+extinguisher. Assign those item commands directly. The HUD supplies its own toggle,
+hides the main commands while open and closes on selection change. The three
+category tabs below describe the wider design.
 
 ### What the player sees
 - Three tab buttons (`ICON_EG1`, `ICON_EG2`, `ICON_EG3`) on personnel:

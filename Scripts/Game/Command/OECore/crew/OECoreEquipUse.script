@@ -236,6 +236,24 @@ public:
     static void Take(GameObject* person)
     {
         if (person == NULL || !person->IsValid()) return;
+        int spray = OEData::GetInt(person, "core.equip.spray", 0);
+        if (spray > 0) {
+            OETimer::Cancel(spray);
+            OEData::Remove(person, "core.equip.spray");
+            OEData::Remove(person, "core.equip.pending_target");
+            OEData::Remove(person, "core.equip.ext_ticks");
+        }
+        int timer = OEData::GetInt(person, "core.equip.pickup", 0);
+        if (timer > 0) OETimer::Cancel(timer);
+        OEData::Remove(person, "core.equip.pickup");
+        OEData::Remove(person, "core.equip.pending_veh");
+        OEData::Remove(person, "core.equip.pending_type");
+        GameObject* source = Source(person);
+        if (source != NULL && source->IsValid() && OEData::GetBool(person, "core.equip.reserved", false)) {
+            const char* item = Carried(person);
+            SetStock(source, item, Stock(source, item) + 1);
+        }
+        OEData::Remove(person, "core.equip.reserved");
         OEData::Remove(person, "core.equip.item");
         OEData::Remove(person, "core.equip.source");
         OEData::Remove(person, "core.equip.busy");
@@ -464,14 +482,14 @@ object OECoreUseExtinguisher : CommandScript
         SetValidTargets(ACTOR_OBJECT | ACTOR_VEHICLE);
     }
 
-    bool CheckPossible(GameObject* Caller) { return OECoreEquip::Has(Caller, "extinguisher"); }
+    bool CheckPossible(GameObject* Caller) { return OECoreEquip::Has(Caller, "extinguisher") && Caller->GetEquipment() == EQUIP_FIRE_EXTINGUISHER; }
 
     bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
     {
         if (Target == NULL || !Target->IsValid()) return false;
         if (Target->GetType() == ACTOR_VEHICLE) {
             Vehicle v(Target);
-            return v.IsSmoking();
+            return v.IsSmoking() || v.IsBurning();
         }
         GameObject obj(Target);
         return obj.IsBurning();
@@ -483,10 +501,18 @@ object OECoreUseExtinguisher : CommandScript
         GameObject obj(Target);
         if (!p.IsValid() || !obj.IsValid()) return;
 
+        if (obj.IsBurning()) {
+            p.PushActionMove(ACTION_NEWLIST, &obj, TARGET_EXTINGUISH);
+            p.PushActionExtinguish(ACTION_APPEND, &obj, 20.0f);
+            return;
+        }
         OEData::SetObject(&p, "core.equip.pending_target", &obj);
         OEData::SetInt(&p, "core.equip.ext_ticks", 0);
         p.PushActionMove(ACTION_NEWLIST, &obj, TARGET_EXTINGUISH);
-        OETimer::Every(0.5f, "OECoreUseExtinguisher::OnTick", &p);
+        int previous = OEData::GetInt(&p, "core.equip.spray", 0);
+        if (previous > 0) OETimer::Cancel(previous);
+        int timer = OETimer::Every(0.5f, "OECoreUseExtinguisher::OnTick", &p);
+        OEData::SetInt(&p, "core.equip.spray", timer);
     }
 
     void OnTick(GameObject* Owner, int Timer, int User)
@@ -496,20 +522,29 @@ object OECoreUseExtinguisher : CommandScript
             return;
         }
         GameObject* target = OEData::GetObject(Owner, "core.equip.pending_target");
-        int ticks = OEData::AddInt(Owner, "core.equip.ext_ticks", 1);
-        if (target == NULL || !target->IsValid()) {
+        if (target == NULL || !target->IsValid() || !CheckPossible(Owner)) {
             OETimer::Cancel(Timer);
+            OEData::Remove(Owner, "core.equip.spray");
             OEData::Remove(Owner, "core.equip.pending_target");
             OEData::Remove(Owner, "core.equip.ext_ticks");
             return;
         }
+        if (Owner->IsMoving()) return;
+        if (Owner->Distance(target) > 1800.0f) {
+            OETimer::Cancel(Timer);
+            OEData::Remove(Owner, "core.equip.spray");
+            OEData::Remove(Owner, "core.equip.pending_target");
+            OEData::Remove(Owner, "core.equip.ext_ticks");
+            return;
+        }
+        int ticks = OEData::AddInt(Owner, "core.equip.ext_ticks", 1);
         if (ticks >= 20) {
             OETimer::Cancel(Timer);
+            OEData::Remove(Owner, "core.equip.spray");
             OEData::Remove(Owner, "core.equip.pending_target");
             OEData::Remove(Owner, "core.equip.ext_ticks");
             Vehicle v(target);
             if (v.IsValid()) v.SetSmoking(false);
-            OECoreEquip::Take(Owner);
         }
     }
 };

@@ -531,6 +531,24 @@ public:
     static void Take(GameObject* person)
     {
         if (person == NULL || !person->IsValid()) return;
+        int spray = OEData::GetInt(person, "core.equip.spray", 0);
+        if (spray > 0) {
+            OETimer::Cancel(spray);
+            OEData::Remove(person, "core.equip.spray");
+            OEData::Remove(person, "core.equip.pending_target");
+            OEData::Remove(person, "core.equip.ext_ticks");
+        }
+        int timer = OEData::GetInt(person, "core.equip.pickup", 0);
+        if (timer > 0) OETimer::Cancel(timer);
+        OEData::Remove(person, "core.equip.pickup");
+        OEData::Remove(person, "core.equip.pending_veh");
+        OEData::Remove(person, "core.equip.pending_type");
+        GameObject* source = Source(person);
+        if (source != NULL && source->IsValid() && OEData::GetBool(person, "core.equip.reserved", false)) {
+            const char* item = Carried(person);
+            SetStock(source, item, Stock(source, item) + 1);
+        }
+        OEData::Remove(person, "core.equip.reserved");
         OEData::Remove(person, "core.equip.item");
         OEData::Remove(person, "core.equip.source");
         OEData::Remove(person, "core.equip.busy");
@@ -613,8 +631,130 @@ public:
     }
 };
 // <<< OECore helper: crew/OECoreEquip
+// >>> OECore helper: tables/OECoreTables
+class OECoreTables
+{
+public:
+    static int VehicleRow(GameObject* v)
+    {
+        if (v == NULL || !v->IsValid()) return -1;
+        return OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
+    }
+
+    static int Capacity(GameObject* v, const char* suit, int fallback)
+    {
+        char key[128];
+        snprintf(key, 128, "core.vehicle.cap.%s", suit);
+        int n = OEConfig::RowInt("vehicles", VehicleRow(v), suit, fallback);
+        return OEData::GetInt(v, key, n);
+    }
+
+    static void Inventory(GameObject* v)
+    {
+        for (int i = 0; i < OEConfig::RowCount("equipment"); i++) {
+            const char* proto = OEConfig::RowString("equipment", i, "vehicle", "");
+            if (StrCompare(proto, v->GetPrototypeFileName()) != 0) continue;
+            const char* item = OEConfig::RowString("equipment", i, "item", "");
+            int count = OEConfig::RowInt("equipment", i, "count", 0);
+            if (item[0] == 0 || count <= 0) continue;
+            char key[128];
+            snprintf(key, 128, "core.equip.has.%s", item);
+            OETags::Add(v, key);
+            snprintf(key, 128, "core.equip.stock.%s", item);
+            OEData::SetInt(v, key, count);
+        }
+    }
+};
+// <<< OECore helper: tables/OECoreTables
+
+// >>> OECore helper: lights/OECoreLights
+// requires: tables/OECoreTables
+class OECoreLights
+{
+public:
+    static bool Available(GameObject* v)
+    {
+        return v != NULL && v->IsValid() && OEData::GetBool(v, "core.vehicle.alarmed", false);
+    }
+
+    static bool IsSirenOn(GameObject* v)
+    {
+        return OEData::GetInt(v, "core.siren", 0) > 0;
+    }
+
+    static void Speed(GameObject* v, bool emergency)
+    {
+        int row = OECoreTables::VehicleRow(v);
+        if (emergency) v->SetSpeed(OEConfig::RowFloat("vehicles", row, "emergency_speed", 6.5f));
+        else v->SetSpeed(OEConfig::RowFloat("vehicles", row, "civilian_speed", 5.0f));
+    }
+
+    static void Headlights(GameObject* v, bool on)
+    {
+        v->EnableHeadLights(on);
+        OEData::SetBool(v, "core.headlights", on);
+    }
+
+    static void Stop(GameObject* v)
+    {
+        int timer = OEData::GetInt(v, "core.siren.burst", 0);
+        if (timer > 0) OETimer::Cancel(timer);
+        OEData::Remove(v, "core.siren.burst");
+        int horn = OEData::GetInt(v, "core.horn", 0);
+        if (horn > 0) Audio::StopSample(horn);
+        OEData::Remove(v, "core.horn");
+        int sound = OEData::GetInt(v, "core.siren", 0);
+        if (sound <= 0) return;
+        OEData::Remove(v, "core.siren");
+        Audio::StopSample(sound);
+        OELights::SetResponse(v, v->IsBlueLightEnabled(), false);
+    }
+
+    static void Blue(GameObject* v, bool on)
+    {
+        if (!on) Stop(v);
+        if (on) Headlights(v, true);
+        OELights::SetResponse(v, on, IsSirenOn(v));
+        Speed(v, on);
+        OEData::Remove(v, "core.drive.autoBlue");
+    }
+
+    static void Siren(GameObject* v, bool on)
+    {
+        if (!on) {
+            Stop(v);
+            return;
+        }
+        if (IsSirenOn(v)) return;
+        const char* path = OEConfig::RowString("vehicles", OECoreTables::VehicleRow(v), "siren", "");
+        if (path[0] == 0) return;
+        int handle = Audio::PlaySample3D(path, v->GetPosition(), true);
+        if (handle <= 0) return;
+        v->AttachSound(handle);
+        OEData::SetInt(v, "core.siren", handle);
+        if (!v->IsBlueLightEnabled()) Blue(v, true);
+        else OELights::SetResponse(v, true, true);
+    }
+
+    static void Hazard(GameObject* v, bool on)
+    {
+        v->EnableBlinker(on ? BLT_BOTH : BLT_NONE);
+    }
+
+    static void Reset(GameObject* v, bool blue)
+    {
+        Stop(v);
+        v->EnableTrafficLight(TLT_NONE);
+        Headlights(v, false);
+        Hazard(v, false);
+        v->EnableSpecialLights(false);
+        Blue(v, blue);
+    }
+};
+// <<< OECore helper: lights/OECoreLights
+
 // >>> OECore helper: vehicle/OECoreVehicle
-// requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck
+// requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck, lights/OECoreLights
 // OECore (MIT-0). Do not edit this copy; see core/vehicle.
 // Vehicle service state, crew association, suit stock, and mount/dismount helpers
 // backed by OEData, OETags, and OEQuery.
@@ -706,8 +846,21 @@ public:
         OETags::Add(&veh, "core.vehicle");
         SetAlarmed(&veh, false);
         SetBusy(&veh, false);
-        // TODO(lights step 8): initialize default light state (blue/head/hazard) once lights module is ready.
-        // TODO(tables): initialize per-prototype suit stock and capability tags from config table.
+        int row = OECoreTables::VehicleRow(&veh);
+        OECoreLights::Reset(&veh, OEConfig::RowBool("vehicles", row, "blue", false));
+        OECoreTables::Inventory(&veh);
+        veh.AssignCommand("OECoreBlueLights");
+        veh.AssignCommand("OECoreSiren");
+        veh.AssignCommand("OECoreHazard");
+        veh.AssignCommand("OECoreAutoSiren");
+        veh.AssignCommand("OECoreHeadlights");
+        veh.AssignCommand("OECoreSceneLights");
+        Game::ExecuteCommand("OECoreResponse", &veh, &veh);
+        veh.AssignCommand("OECoreMount");
+        veh.AssignCommand("OECoreDismount");
+        const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");
+        if (upgrade[0] != 0)
+            veh.AssignCommand("OECoreUpgrade");
         Game::ExecuteCommand("OECoreResetSuitStock", &veh);
     }
 
@@ -726,7 +879,7 @@ public:
         if (!veh.IsValid()) return;
         PersonList passengers = veh.GetPassengers();
         for (int i = 0; i < passengers.GetNumPersons(); i++) {
-            Person p = passengers.GetPerson(i);
+            Person p(passengers.GetPerson(i));
             if (!p.IsValid()) continue;
             AssignCrew(&p, &veh);
             p.PushActionLeaveCar(ACTION_NEWLIST, &veh);

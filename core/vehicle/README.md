@@ -1,6 +1,6 @@
 # Vehicle commands
 
-**Status:** implemented (`core/vehicle/OECoreVehicle.script` and `Scripts/Game/Command/OECore/vehicle/`); lights/siren parts marked `TODO(lights step 8)` and config-table lookups marked `TODO(tables)`.
+**Status:** Vehicle commands use TOML tables and the lights helper. The freeplay drill covers one engine and its crew.
 
 **Purpose:** put vehicles in service at game start, mount and dismount crew, upgrade or
 downgrade vehicle variants, deploy and aim the light mast, and change crew outfits
@@ -91,7 +91,7 @@ Replaces `VCmdMount` and the dummy marker `Geraet_abbauen`.
 - If the vehicle is a turntable ladder (`VT_FIREFIGHTERS_DLK`) with an extended basket,
   it lowers the basket and deinstalls first.
 - Healthy crew members stow any carried equipment, detach firehoses, and walk into the
-  vehicle; the last crew member triggers the vehicle's return-to-station / status-3 flow.
+  vehicle; the last boarding event raises `OECoreVehicleMounted`. Station return is a separate command.
 
 ### When it is possible (`CheckPossible` / `CheckTarget`)
 - `CheckPossible`: `true` when `Caller` is a valid vehicle (optionally checking that at
@@ -104,12 +104,11 @@ Replaces `VCmdMount` and the dummy marker `Geraet_abbauen`.
 2. Query the vehicle's assigned crew via `OETags` / `OEData` (`core.vehicle.home`)
    instead of `PersonList(Caller->GetName())`.
 3. For each non-injured crew member outside the vehicle:
-   - If carrying equipment (`core.equip.item` in `OEData`, replacing `UserData > 0`),
-     queue equipment stow (`ACTION_NEWLIST`).
-   - Detach any connected firehose (`RemoveFirehose`, `ACTION_APPEND` if stow was queued,
-     otherwise `ACTION_NEWLIST`).
-   - Queue `entercar` targeting the vehicle (`ACTION_APPEND`).
-   - Pass the "last person" flag (`cid = 113` vs `1`) only on the final crew member.
+   - Cancel pending pickup and return reserved equipment to its source.
+   - Queue `PushActionRemoveEquipment` for equipment or a connected hose. This
+     also disconnects the hose. Append the boarding action, or start it immediately
+     when empty-handed.
+   - Count each assigned person's `EnteredVehicle` event once, in arrival order.
 4. If the final crew member is injured, queue `await_bording_personal` + wait on the
    vehicle so it waits for medical loading.
 

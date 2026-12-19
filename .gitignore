@@ -3,3 +3,11 @@ tests/testmod/Scripts/Game/Command/OECore/
 tests/testmod/Strings/
 __pycache__/
 .DS_Store
+
+# Local placeholder icons for the freeplay drill only
+/tests/testmod/UI/Game/Icons/Commands/
+/tests/testmod/UI/Game/Icons/Cursor/
+
+# Local AUBMP playground (user-supplied assets)
+/tests/AUBMP-OECore/
+/tests/.viewer-*/

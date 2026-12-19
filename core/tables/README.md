@@ -1,16 +1,24 @@
-# Config tables (stub, no code yet)
+# Configuration tables
 
-**Purpose:** typed settings and tables that a mod edits as data (vehicle catalogue, shift
-hours, call limits, bed counts, ranges, speeds, sample names, which module is on), instead of
-numbers in code and `GetGameString` + `atoi`.
+Copy [the example](../../tests/testmod/Config/oetables.toml) to `Config/oetables.toml` in your mod.
+Restart freeplay after editing. No script regeneration is needed for TOML changes.
 
-**Planned public surface:** functions `OECore::Config` reading `GetInt`, `GetFloat`,
-`GetBool`, `GetString` and tables (rows, fields, find a row by key); data files in a mod's
-`Config/` folder.
+Each row has a unique string `id` within its table. Higher-priority mods replace the
+entire row with the same ID. Prototype paths must match the vehicle's script path exactly.
 
-**Waits for:** an engine feature `OEConfig` (read-only layered tables, not built) and the
-choice of its file format. E1 is built.
+| Table | ID | Other fields |
+|---|---|---|
+| `stations` | Controller name | `x`, `y`, `z` in world units. The example mission finds a nearby road. |
+| `fleet` | Unique vehicle name | `station`, `vehicle` prototype, optional `spawn` actor name, `crew` person prototype, integer `seats` and initial `alarmed` state |
+| `vehicles` | Vehicle prototype | `blue` initial switch, `siren` sample path, [response settings](../lights/README.md), `mast` prototype, `upgrade` prototype, integer `cost` and suit counts |
+| `equipment` | Unique inventory row | `vehicle` prototype, `item` such as `extinguisher` or `firehose`, integer `count` |
+| `outfits` | Suit name | `prototype`, optional numeric `fire` resistance |
 
-**Replaces in KH:** the `GetGameString` + `atoi` configuration in `FOXBFE`, `FOXPersonal`,
-`FOXCallManager` and `VCmdHospital`; the numbers kept in step by hand across files (vehicle
-count, call limit); the vehicle catalogue repeated in two files.
+Suit keys are `scba`, `csa`, `csa2`, `heat`, `chainsaw`, `wetsuit`, `infection` and `forensics`.
+Use one equipment row per vehicle and item. A positive count grants the matching
+`core.equip.has.<item>` tag. The prototype must also support that equipment.
+
+Run `Game::ExecuteCommand("OECoreStart", controller, controller)` once per station.
+The controller's name or `core.start.station` selects the fleet. Without a named
+spawn, the script uses `core.start.position` or the controller position.
+The older `core.start.count` and indexed OEData keys take precedence when set.

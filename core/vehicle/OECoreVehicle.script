@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 
 // >>> OECore helper: vehicle/OECoreVehicle
-// requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck
+// requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck, lights/OECoreLights
 // OECore (MIT-0). Do not edit this copy; see core/vehicle.
 // Vehicle service state, crew association, suit stock, and mount/dismount helpers
 // backed by OEData, OETags, and OEQuery.
@@ -94,8 +94,21 @@ public:
         OETags::Add(&veh, "core.vehicle");
         SetAlarmed(&veh, false);
         SetBusy(&veh, false);
-        // TODO(lights step 8): initialize default light state (blue/head/hazard) once lights module is ready.
-        // TODO(tables): initialize per-prototype suit stock and capability tags from config table.
+        int row = OECoreTables::VehicleRow(&veh);
+        OECoreLights::Reset(&veh, OEConfig::RowBool("vehicles", row, "blue", false));
+        OECoreTables::Inventory(&veh);
+        veh.AssignCommand("OECoreBlueLights");
+        veh.AssignCommand("OECoreSiren");
+        veh.AssignCommand("OECoreHazard");
+        veh.AssignCommand("OECoreAutoSiren");
+        veh.AssignCommand("OECoreHeadlights");
+        veh.AssignCommand("OECoreSceneLights");
+        Game::ExecuteCommand("OECoreResponse", &veh, &veh);
+        veh.AssignCommand("OECoreMount");
+        veh.AssignCommand("OECoreDismount");
+        const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");
+        if (upgrade[0] != 0)
+            veh.AssignCommand("OECoreUpgrade");
         Game::ExecuteCommand("OECoreResetSuitStock", &veh);
     }
 
@@ -114,7 +127,7 @@ public:
         if (!veh.IsValid()) return;
         PersonList passengers = veh.GetPassengers();
         for (int i = 0; i < passengers.GetNumPersons(); i++) {
-            Person p = passengers.GetPerson(i);
+            Person p(passengers.GetPerson(i));
             if (!p.IsValid()) continue;
             AssignCrew(&p, &veh);
             p.PushActionLeaveCar(ACTION_NEWLIST, &veh);

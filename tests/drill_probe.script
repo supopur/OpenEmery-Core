@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: MIT-0
+// Appended only to the staged mission in a temporary copy.
+void DrillProbe(GameObject* engine, int timer, int user)
+{
+    if (engine == NULL || !engine->IsValid()) return;
+    Vehicle v(engine);
+    GameObject* obj = OEData::GetGlobalObject("core.demo.target");
+    if (obj == NULL || !obj->IsValid()) return;
+    Vehicle car(obj);
+    FireObject point = car.GetFireObject();
+    int tick = OEData::AddInt(engine, "probe.tick", 1);
+    GameObjectList crew = Game::GetGameObjects("OECoreEngine_1");
+    GameObject* person = crew.GetObject(0);
+    if (person != NULL && person->IsValid()) System::Log("GEAR held=%i stock=%i", person->GetEquipment(), OEData::GetInt(engine, "core.equip.stock.extinguisher", -1));
+    System::Log("DRILL tick=%i seated=%i smoke=%i firepoint=%i burning=%i distance=%f", tick, v.GetNumPassengers(), car.IsSmoking(), point.IsValid(), car.IsBurning(), v.Distance(obj));
+}

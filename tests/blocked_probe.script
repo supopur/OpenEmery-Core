@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT-0
+void PlaceTraffic(GameObject* engine, int timer, int user)
+{
+    Vector origin = engine->GetPosition();
+    // Two rows of parked cars with the gaps on either side closed.
+    for (int i = 0; i < 12; i++) {
+        Vehicle car = Game::CreateVehicle("mod:Prototypes/Vehicles/Civil - Cars/civilcar01_silver.e4p", "OECoreQueue");
+        Vector offset(-390.0f + (i % 4) * 260.0f, -190.0f + (i / 4) * 380.0f, 0.0f);
+        if (i >= 8) offset = Vector(-390.0f + ((i - 8) % 2) * 780.0f, -55.0f + ((i - 8) / 2) * 110.0f, 0.0f);
+        car.SetPosition(origin + offset);
+    }
+    OEEvent::Subscribe("ResponseBlocked", "TrafficDetected", engine);
+}
+
+void TrafficDetected(GameObject* engine, int sub, int user)
+{
+    OETimer::After(0.2f, "HornProbe", engine);
+    GameObject* other = OEEvent::GetOther();
+    if (other != NULL && other->IsValid()) System::Log("BLOCKED by %s", other->GetName());
+}
+
+void HornProbe(GameObject* engine, int timer, int user)
+{
+    System::Log("TRAFFIC horn=%i", Audio::IsPlaying(OEData::GetInt(engine, "core.horn", 0)));
+}

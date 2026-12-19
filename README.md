@@ -6,14 +6,41 @@ freely, the way most mods are copies of an older mod. **Licence: MIT-0** (no cre
 
 The bundle is **not** shipped with the engine and does **not** run in the original game.
 
-Status: early. The layout is in place and the first module (core utils) is written. The
-other modules are descriptions only.
+The first freeplay drill uses one fire engine, two firefighters and a smoking training car.
+It runs on the local AUBMP freeplay map with OECore scripts. The drill disables random incidents while you practise.
 
-## Needs
+## Run the drill
 
-- OpenEmery with script data for objects, the whole game and players (`OEData`; commit
-  `bf07fd6` of 2026-12-16 or later). No release numbers exist yet.
-- Nothing else. No `#include`: every script file stands on its own.
+Use an OpenEmery build with the OEConfig row API, OEQuery::NearestRoadPoint and
+OELights::SetResponse. With the engine in the sibling OpenEmery directory, run
+
+```sh
+tests/run.sh play
+```
+
+This opens the viewer with sound. On first use it copies the local AUBMP installation
+from `../OpenEmery/reference/mods/AUBMP` (override with `AUBMP_DIR`), excluding scripts.
+The copy in `tests/AUBMP-OECore` is ignored by Git. Each launch refreshes OECore
+commands, mission, strings and configuration there. Run `tests/run.sh prepare` to refresh
+without launching. Keep your changes in the sources outside that generated directory.
+
+The drill uses a hydrant as a station marker.
+[Configuration](tests/playground/oetables.toml) sets its
+location, vehicle, crew, inventory and siren sample.
+
+1. Select the HLF and right-click more than 800 units down the road. The siren
+   stops on approach. Try disabling automatic response and controlling the lights manually.
+2. Once parked, choose **Place smoking training car**, then **Unload crew**.
+3. Select a firefighter and click the equipment button at the top left of
+   the command bar. It replaces the regular commands with equipment. Click the
+   extinguisher to fetch one from the nearest equipped engine. Click the same
+   button again to return to the main commands.
+4. Choose **Use extinguisher** and right-click the smoking car. Allow about ten
+   seconds after the firefighter arrives. **Return equipment** stows the extinguisher.
+5. Select the engine and choose **Recall crew**. Crew can also return while
+   holding equipment. Once seated, choose **Return to station**.
+6. For a live fire, select the engine and choose **Ignite training car** after placing
+   the car. Ignition is manual. Placing another car removes the old one.
 
 ## Layout
 
@@ -27,10 +54,10 @@ other modules are descriptions only.
 | `tools/oecore_sync.py` | copies helpers and settings into scripts | |
 | `tests/` | the check that the scripts load and run | |
 
-Modules: [core utils](core/util/README.md) (written). Planned:
+Implemented in whole or part are [core utils](core/util/README.md),
 [config tables](core/tables/README.md), [lights and siren](core/lights/README.md),
 [vehicle commands](core/vehicle/README.md), [crew and equipment](core/crew/README.md),
-[personnel](core/personnel/README.md), [stations and FMS](core/station/README.md),
+and the equipment return commands. Planned modules include [personnel](core/personnel/README.md), [stations and FMS](core/station/README.md),
 [dispatch and callouts](core/dispatch/README.md), [hospital](core/hospital/README.md),
 [police and traffic](core/police/README.md), [HUD buttons](core/hud/README.md),
 [water, ladder and boat](core/water/README.md),
@@ -40,27 +67,38 @@ Modules: [core utils](core/util/README.md) (written). Planned:
 
 1. Copy `Scripts/Game/Command/OECore/` to the same path in your mod. OpenEmery loads every
    script under `Scripts/Game/Command/`, subfolders included.
-2. Copy `strings/OECore_en.xml` to your mod's `Strings/` and add this line to
+2. Adapt [Config/oetables.toml](tests/testmod/Config/oetables.toml) in your mod. See [table fields](core/tables/README.md).
+3. Copy `strings/OECore_en.xml` to your mod's `Strings/` and add this line to
    `Specs/metastrings.xml`:
    `<file name="mod:Strings/OECore_en.xml" />`
-3. To use a command, add it to a prototype's command list or run it from a script, for
+4. To use a command, add it to a prototype's command list or run it from a script, for
    example `Game::ExecuteCommand("OECoreUnstuck", vehicle);`
-4. To use helpers in your own scripts, see [core utils](core/util/README.md).
-5. To change a setting, edit `config/OECoreConfig.script` (your copy), then run
+5. To use helpers in your own scripts, see [core utils](core/util/README.md).
+6. To change a setting, edit `config/OECoreConfig.script` (your copy), then run
    `python3 tools/oecore_sync.py --config <your config folder> <your mod>/Scripts`.
 
 Names: everything the bundle owns starts with `OECore` (commands, classes) or `core.` (data
 and string keys). Command names ignore case, so do not add one that differs only in case.
 
-## Checking
+## Runner
 
-```bash
-OE_ENGINE=/path/to/OpenEmery tests/run.sh
-```
+| Command | Purpose |
+|---|---|
+| `tests/run.sh prepare` | Stage the scripts and strings only |
+| `tests/run.sh play` | Launch the staged mod in oe-viewer |
+| `tests/run.sh smoke` (default) | Probe the mod alone against an empty base with oe-tool |
+| `tests/run.sh full` | Probe the base game, campaign and mod with oe-tool |
+| `tests/viewer-response.sh` | OECore-only HLF response and traffic audio check |
+| `tests/viewer-blocked.sh` | OECore-only traffic obstruction and attached WAV check |
+| `tests/viewer-drill.sh` | OECore-only viewer check with timed inputs, logs and screenshots in a temporary directory |
+| `tests/run.sh sim` | Run the optional two-cycle freeplay case in a freshly built oe_tests_script |
 
-It copies the scripts into `tests/testmod/`, checks that the helper copies are current and
-runs `oe-tool scripts` (already built; nothing is compiled). This shows that the scripts load
-and that their callbacks run without a simulation. It does not test behaviour in a game.
+Set `OE_ENGINE` to the engine checkout and `OE_GAME_DIR` to the game installation if
+they differ from the defaults in [tests/run.sh](tests/run.sh). The runner selects the newest
+applicable executable in build/check, build/release or build/dev. Override the build
+directory with `OE_BUILD`, or just the script probe with `OE_TOOL`. Build the required
+targets first. Smoke and full check script loading, callback errors and duplicate command
+names. The viewer drill uses the release viewer by default and needs a graphical desktop.
 
 See [CHANGELOG.md](CHANGELOG.md), [UPGRADING.md](UPGRADING.md) and
 [PROVENANCE.md](PROVENANCE.md).
