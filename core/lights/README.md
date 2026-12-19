@@ -30,3 +30,11 @@ from its `[[vehicles]]` prototype. An empty path disables that unit's horn.
 The playground HLF looks for `Audio/FX/car sounds/1_HLF_1/airhorn.wav` in the mod.
 Missing audio is skipped. With `horn_interrupts = true` the loop is muted until
 the horn ends. Set false to mix both sounds. No repeating timer polls the vehicle.
+
+## Traffic advisor
+
+Set `traffic_advisor = true` in a vehicle row to install a single advisor button.
+It reads the native light groups and cycles off, `ta_left`, `ta_center`,
+`ta_right`, off. Starting a drive clears these groups. The HLF uses
+[a six-lamp rear bar](../../tests/playground/1_HLF_1.oelights.toml) with a
+center-out sweep in the middle setting. No traffic redirection objects are created.

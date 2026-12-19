@@ -109,9 +109,26 @@ public:
         v->EnableBlinker(on ? BLT_BOTH : BLT_NONE);
     }
 
+    static int Advisor(GameObject* v)
+    {
+        if (OELights::IsGroupOn(v, "ta_left")) return 1;
+        if (OELights::IsGroupOn(v, "ta_center")) return 2;
+        if (OELights::IsGroupOn(v, "ta_right")) return 3;
+        return 0;
+    }
+
+    static void SetAdvisor(GameObject* v, int direction)
+    {
+        if (!v->HasCommand("OECoreAdvisor")) return;
+        OELights::SetGroup(v, "ta_left", direction == 1);
+        OELights::SetGroup(v, "ta_center", direction == 2);
+        OELights::SetGroup(v, "ta_right", direction == 3);
+    }
+
     static void Reset(GameObject* v, bool blue)
     {
         Stop(v);
+        SetAdvisor(v, 0);
         v->EnableTrafficLight(TLT_NONE);
         Headlights(v, false);
         Hazard(v, false);
@@ -120,6 +137,98 @@ public:
     }
 };
 // <<< OECore helper: lights/OECoreLights
+
+object OECoreAdvisor : CommandScript
+{
+    OECoreAdvisor()
+    {
+        SetIcon("directionalon");
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+        SetPossibleCallers(ACTOR_VEHICLE);
+    }
+
+    bool CheckPossible(GameObject* Caller)
+    {
+        if (!OECoreLights::Available(Caller)) return false;
+        int direction = OECoreLights::Advisor(Caller);
+        if (direction == 1) SetIcon("links");
+        else if (direction == 2) SetIcon("directionalon");
+        else if (direction == 3) SetIcon("rechts");
+        else SetIcon("directionaloff");
+        return !Caller->IsMoving() && !OEData::Has(Caller, "core.return");
+    }
+
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return CheckPossible(Caller) && Target != NULL && Target->GetID() == Caller->GetID();
+    }
+
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (CheckPossible(Caller)) OECoreLights::SetAdvisor(Caller, (OECoreLights::Advisor(Caller) + 1) % 4);
+    }
+};
+
+// The marker is visual only. It never joins traffic or accepts commands.
+class OECorePosition
+{
+public:
+    static void Clear(GameObject* v, bool align)
+    {
+        GameObject* marker = OEData::GetObject(v, "core.position.marker");
+        if (marker != NULL && marker->IsValid()) {
+            if (align) {
+                Vector delta = marker->GetPosition() - v->GetPosition();
+                if (delta.GetLen() < 500.0f) v->SetRotation(marker);
+            }
+            Game::RemoveGameObject(marker);
+        }
+        OEData::Remove(v, "core.position.marker");
+        v->RemoveCommand("OECoreCancelPosition");
+    }
+
+    static void Place(GameObject* v, Vector destination, int row)
+    {
+        const char* path = OEConfig::RowString("vehicles", row, "position_marker", "");
+        if (path[0] == 0) return;
+        GameObject marker = Game::CreateObject(path, "OECoreDestination");
+        if (!marker.IsValid()) return;
+        marker.SetPosition(destination);
+        marker.SetRotation(v);
+        marker.SetSelectable(false);
+        marker.SetCommandable(false);
+        OEData::SetObject(v, "core.position.marker", &marker);
+        v->AssignCommand("OECoreCancelPosition");
+    }
+
+    static void Face(GameObject* marker, Vector point)
+    {
+        Vector direction = point - marker->GetPosition();
+        float length = Math::sqrt(direction.x * direction.x + direction.y * direction.y);
+        if (length < 1.0f) return;
+        float x = direction.x / length;
+        float y = direction.y / length;
+        marker->SetRotation(x, -y, 0.0f, y, x, 0.0f, 0.0f, 0.0f, 1.0f);
+    }
+};
+
+object OECoreCancelPosition : CommandScript
+{
+    OECoreCancelPosition()
+    {
+        SetIcon("aimend");
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+    bool CheckPossible(GameObject* Caller) { return OEData::Has(Caller, "core.position.marker"); }
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return Target != NULL && Target->GetID() == Caller->GetID();
+    }
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        OECorePosition::Clear(Caller, false);
+    }
+};
 
 // One set of subscriptions per vehicle, owned by this command script.
 object OECoreResponse : CommandScript
@@ -143,8 +252,11 @@ object OECoreResponse : CommandScript
     void Finish(GameObject* v, int sub, int user)
     {
         if (v == NULL || !v->IsValid()) return;
+        if (OEData::Has(v, "core.position.marker")) OECorePosition::Clear(v, user == 1);
         OECoreLights::Stop(v);
         if (OEData::GetBool(v, "core.drive.autoBlue", false)) OECoreLights::Blue(v, false);
+        if (OEData::GetInt(v, "core.return", 0) == 2)
+            Game::ExecuteCommand("OECoreParked", v, v, user);
         if (!OEData::GetBool(v, "core.drive.active", false)) return;
         OEData::Remove(v, "core.drive.active");
         OECoreLights::Speed(v, v->IsBlueLightEnabled());
@@ -157,7 +269,10 @@ object OECoreResponse : CommandScript
     {
         if (v == NULL || !v->IsValid()) return;
         Vehicle vehicle(v);
-        if (vehicle.GetEnergy() <= 0 || vehicle.IsDestroyed()) OECoreLights::Blue(v, false);
+        if (vehicle.GetEnergy() <= 0 || vehicle.IsDestroyed()) {
+            OECorePosition::Clear(v, false);
+            OECoreLights::Blue(v, false);
+        }
     }
 
     void Approach(GameObject* v, int sub, int user)
@@ -245,6 +360,18 @@ object OECoreDrive : CommandScript
         MoveResult move = Commands::CheckMoveConditions(Caller, Target, childID);
         if (move.Mode != MOVE_TO_POSITION) return;
         int row = OECoreTables::VehicleRow(Caller);
+        GameObject* marker = OEData::GetObject(Caller, "core.position.marker");
+        if (marker != NULL && marker->IsValid()) {
+            if (!Input::LCtrlPressed() && !Input::RCtrlPressed()) {
+                OECorePosition::Face(marker, move.Target);
+                return;
+            }
+            OECorePosition::Clear(Caller, false);
+        }
+        if (Input::LCtrlPressed()) OECorePosition::Place(Caller, move.Target, row);
+        if (OEData::Has(Caller, "core.return"))
+            Game::ExecuteCommand("OECoreReturn", Caller, Caller, 1);
+        OECoreLights::SetAdvisor(Caller, 0);
         Vector delta = move.Target - Caller->GetPosition();
         bool automatic = OECoreLights::Available(Caller) && OEData::GetBool(Caller, "core.auto", true);
         OECoreLights::Hazard(Caller, false);

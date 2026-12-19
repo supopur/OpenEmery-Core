@@ -15,7 +15,9 @@ files changed** (`config/`, `ext/`, `strings/`). Breaking changes only in major 
   `OECoreTime`, `OECorePlayer`, `OECoreCheck`, `OECoreList`.
 - `tools/oecore_sync.py` and the test mod.
 - TOML fleet, equipment and outfit configuration in `Config/oetables.toml`.
-- Blue lights, siren, hazard lights, rear warnings and emergency driving.
+- Blue lights, siren, hazard lights, per-unit air horns and emergency driving.
+- Traffic advisor sequences, immediate destination marker rotation, crew recall
+  before returning to station and restored parking orientation.
 - Vehicle startup, mounting, dismounting, station return, upgrades, mast and outfit commands.
 - Equipment tabs, pickup, inventory returns, use commands and a portable pump.
 - A freeplay drill and separate runner modes for staging, playing and checking the mod.

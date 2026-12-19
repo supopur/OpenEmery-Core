@@ -103,6 +103,8 @@ public:
         veh.AssignCommand("OECoreAutoSiren");
         veh.AssignCommand("OECoreHeadlights");
         veh.AssignCommand("OECoreSceneLights");
+        if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
+            veh.AssignCommand("OECoreAdvisor");
         Game::ExecuteCommand("OECoreResponse", &veh, &veh);
         veh.AssignCommand("OECoreMount");
         veh.AssignCommand("OECoreDismount");

@@ -37,10 +37,20 @@ location, vehicle, crew, inventory and siren sample.
    button again to return to the main commands.
 4. Choose **Use extinguisher** and right-click the smoking car. Allow about ten
    seconds after the firefighter arrives. **Return equipment** stows the extinguisher.
-5. Select the engine and choose **Recall crew**. Crew can also return while
-   holding equipment. Once seated, choose **Return to station**.
+5. Use **Recall crew** to board without leaving. **Return to station** also recalls
+   the crew, then drives home and ends the alarm. Click it again to cancel the return.
 6. For a live fire, select the engine and choose **Ignite training car** after placing
    the car. Ignition is manual. Placing another car removes the old one.
+
+## Vehicle positioning and traffic advisor
+
+- Hold **Left Ctrl** and right-click the destination. Release Ctrl and right-click
+  towards the desired facing. The marker snaps immediately. Repeat while driving
+  to adjust the heading. Left Ctrl plus another right-click replaces the destination.
+  **Cancel final facing** removes the marker and continues the drive.
+- While stopped, **Cycle traffic advisor** switches from off to left, center, right
+  and back to off. Driving clears the rear bar. The advisor is visual only.
+- Each fleet unit can configure its own air horn WAV. See [response settings](core/lights/README.md).
 
 ## Layout
 
@@ -89,6 +99,7 @@ and string keys). Command names ignore case, so do not add one that differs only
 | `tests/run.sh smoke` (default) | Probe the mod alone against an empty base with oe-tool |
 | `tests/run.sh full` | Probe the base game, campaign and mod with oe-tool |
 | `tests/viewer-response.sh` | OECore-only HLF response and traffic audio check |
+| `tests/viewer-position.sh` | OECore-only TA cycle, marker heading, boarding and station return check |
 | `tests/viewer-blocked.sh` | OECore-only traffic obstruction and attached WAV check |
 | `tests/viewer-drill.sh` | OECore-only viewer check with timed inputs, logs and screenshots in a temporary directory |
 | `tests/run.sh sim` | Run the optional two-cycle freeplay case in a freshly built oe_tests_script |

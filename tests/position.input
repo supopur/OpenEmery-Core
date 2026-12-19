@@ -1,0 +1,22 @@
+1 look OECoreEngine 1600
+1 select OECoreEngine
+2 command OECoreAdvisor
+2.45 shot advisor.png
+3 command OECoreAdvisor
+4 command OECoreAdvisor
+5 command OECoreAdvisor
+6 command OECoreAdvisor
+6.3 look OECoreEngine 4600
+6.6 move 0.415 0.720
+7 right 0.415 0.720 lctrl
+7.7 look OECoreDestination 1500
+8 move 0.70 0.40
+8.5 right 0.70 0.40
+9 shot facing.png
+9.5 move 0.30 0.40
+10 right 0.30 0.40
+11 shot adjusted.png
+24 look OECoreEngine 2800
+25 command OECoreDismount
+28 command OECoreReturn
+55 quit

@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: MIT-0
+void PositionProbe(GameObject* v, int timer, int user)
+{
+    Vehicle unit(v);
+    System::Log("ADVISOR %i%i%i", OELights::IsGroupOn(v, "ta_left"), OELights::IsGroupOn(v, "ta_center"), OELights::IsGroupOn(v, "ta_right"));
+    GameObject* marker = OEData::GetObject(v, "core.position.marker");
+    float a,b,c,d,e,f,g,h,i;
+    if (marker != NULL && marker->IsValid()) {
+        marker->GetRotation(a,b,c,d,e,f,g,h,i);
+        System::Log("MARKER x=%f y=%f", a, d);
+    }
+    v->GetRotation(a,b,c,d,e,f,g,h,i);
+    System::Log("UNIT x=%f y=%f crew=%i alarm=%i", a, d, unit.GetNumPassengers(), OEData::GetBool(v, "core.vehicle.alarmed", false));
+    Vector delta = v->GetPosition() - OEData::GetVector(v, "core.station.position");
+    System::Log("STATION state=%i distance=%f", OEData::GetInt(v, "core.return", 0), delta.GetLen());
+}

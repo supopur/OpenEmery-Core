@@ -22,6 +22,8 @@
 <string name="OECoreAutoSiren">Toggle automatic emergency response</string>
 <string name="OECoreSceneLights">Toggle scene lights</string>
 <string name="OECoreHeadlights">Toggle headlights</string>
+<string name="OECoreAdvisor">Cycle traffic advisor</string>
+<string name="OECoreCancelPosition">Cancel final facing</string>
 <string name="OECoreDrive">Drive to destination</string>
 <string name="OECoreReturn">Return to station</string>
 <string name="OECoreDismount">Unload crew</string>

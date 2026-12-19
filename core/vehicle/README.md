@@ -81,6 +81,23 @@ Replaces `VCmdStartInit`, `DUMMYStartSpawn`, `SpawnAll`, and the helper commands
 
 ---
 
+## Positioning and station return
+
+A vehicle with a `position_marker` prototype in its vehicles row can use oriented
+movement. The marker belongs to the unit via `core.position.marker`. A direction
+click sets its rotation matrix immediately without changing the route. On successful
+arrival within 500 units, the vehicle takes that rotation. Cancel, replacement,
+damage that destroys the unit and return orders discard the marker.
+
+`OECoreReturn` requires an alarmed, intact vehicle with a home, no patients,
+no used hose connectors, no installed ladder and no deployed mast. It starts
+recall when assigned crew are outside. A matching `OECoreVehicleMounted` event
+rechecks crew identity and equipment before departure. A 90-second boarding
+timeout cancels the pending return and raises `OECoreBoardingFailed`.
+Cancelling a pending return lets the crew finish boarding. A new driving order
+supersedes the return. Successful arrival inside the station radius restores
+the original facing, clears busy and alarmed state and raises `OECoreVehicleAvailable`.
+
 ## `OECoreMount` (replaces `VCmdMount.script`)
 
 Replaces `VCmdMount` and the dummy marker `Geraet_abbauen`.

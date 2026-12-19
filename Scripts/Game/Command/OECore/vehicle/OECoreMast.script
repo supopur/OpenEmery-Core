@@ -346,9 +346,26 @@ public:
         v->EnableBlinker(on ? BLT_BOTH : BLT_NONE);
     }
 
+    static int Advisor(GameObject* v)
+    {
+        if (OELights::IsGroupOn(v, "ta_left")) return 1;
+        if (OELights::IsGroupOn(v, "ta_center")) return 2;
+        if (OELights::IsGroupOn(v, "ta_right")) return 3;
+        return 0;
+    }
+
+    static void SetAdvisor(GameObject* v, int direction)
+    {
+        if (!v->HasCommand("OECoreAdvisor")) return;
+        OELights::SetGroup(v, "ta_left", direction == 1);
+        OELights::SetGroup(v, "ta_center", direction == 2);
+        OELights::SetGroup(v, "ta_right", direction == 3);
+    }
+
     static void Reset(GameObject* v, bool blue)
     {
         Stop(v);
+        SetAdvisor(v, 0);
         v->EnableTrafficLight(TLT_NONE);
         Headlights(v, false);
         Hazard(v, false);
@@ -460,6 +477,8 @@ public:
         veh.AssignCommand("OECoreAutoSiren");
         veh.AssignCommand("OECoreHeadlights");
         veh.AssignCommand("OECoreSceneLights");
+        if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
+            veh.AssignCommand("OECoreAdvisor");
         Game::ExecuteCommand("OECoreResponse", &veh, &veh);
         veh.AssignCommand("OECoreMount");
         veh.AssignCommand("OECoreDismount");

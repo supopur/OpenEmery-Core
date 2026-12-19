@@ -18,6 +18,8 @@ horn_interrupts = true
 [[vehicles]]
 id = "mod:Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.e4p"
 blue = false
+traffic_advisor = true
+position_marker = "mod:Prototypes/Vehicles/wFreeplay/pos_maker2.e4p"
 automatic = true
 emergency_speed = 6.5
 civilian_speed = 5.0

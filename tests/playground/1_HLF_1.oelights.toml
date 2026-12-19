@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: MIT-0
+schema = 1
+kind = "lights"
+
+[lights]
+blue_switch = []
+
+[[lights.light]]
+id = "advisor0"
+position = [-178, 35, 124]
+direction = [-1, 0, 0]
+color = "#ffa000"
+range = 6
+shape = "linear"
+
+[[lights.light]]
+id = "advisor1"
+position = [-178, 21, 124]
+direction = [-1, 0, 0]
+color = "#ffa000"
+range = 6
+shape = "linear"
+
+[[lights.light]]
+id = "advisor2"
+position = [-178, 7, 124]
+direction = [-1, 0, 0]
+color = "#ffa000"
+range = 6
+shape = "linear"
+
+[[lights.light]]
+id = "advisor3"
+position = [-178, -7, 124]
+direction = [-1, 0, 0]
+color = "#ffa000"
+range = 6
+shape = "linear"
+
+[[lights.light]]
+id = "advisor4"
+position = [-178, -21, 124]
+direction = [-1, 0, 0]
+color = "#ffa000"
+range = 6
+shape = "linear"
+
+[[lights.light]]
+id = "advisor5"
+position = [-178, -35, 124]
+direction = [-1, 0, 0]
+color = "#ffa000"
+range = 6
+shape = "linear"
+
+[[lights.pattern]]
+id = "sweep_left"
+bpm = 600
+steps = 8
+
+[[lights.pattern.row]]
+lights = ["advisor0"]
+on = ".....x.."
+
+[[lights.pattern.row]]
+lights = ["advisor1"]
+on = "....xx.."
+
+[[lights.pattern.row]]
+lights = ["advisor2"]
+on = "...xxx.."
+
+[[lights.pattern.row]]
+lights = ["advisor3"]
+on = "..xxxx.."
+
+[[lights.pattern.row]]
+lights = ["advisor4"]
+on = ".xxxxx.."
+
+[[lights.pattern.row]]
+lights = ["advisor5"]
+on = "xxxxxx.."
+
+[[lights.group]]
+name = "ta_left"
+patterns = ["sweep_left"]
+
+[[lights.pattern]]
+id = "sweep_center"
+bpm = 600
+steps = 8
+
+[[lights.pattern.row]]
+lights = ["advisor0"]
+on = "....xx.."
+
+[[lights.pattern.row]]
+lights = ["advisor1"]
+on = "..xxxx.."
+
+[[lights.pattern.row]]
+lights = ["advisor2"]
+on = "xxxxxx.."
+
+[[lights.pattern.row]]
+lights = ["advisor3"]
+on = "xxxxxx.."
+
+[[lights.pattern.row]]
+lights = ["advisor4"]
+on = "..xxxx.."
+
+[[lights.pattern.row]]
+lights = ["advisor5"]
+on = "....xx.."
+
+[[lights.group]]
+name = "ta_center"
+patterns = ["sweep_center"]
+
+[[lights.pattern]]
+id = "sweep_right"
+bpm = 600
+steps = 8
+
+[[lights.pattern.row]]
+lights = ["advisor0"]
+on = "xxxxxx.."
+
+[[lights.pattern.row]]
+lights = ["advisor1"]
+on = ".xxxxx.."
+
+[[lights.pattern.row]]
+lights = ["advisor2"]
+on = "..xxxx.."
+
+[[lights.pattern.row]]
+lights = ["advisor3"]
+on = "...xxx.."
+
+[[lights.pattern.row]]
+lights = ["advisor4"]
+on = "....xx.."
+
+[[lights.pattern.row]]
+lights = ["advisor5"]
+on = ".....x.."
+
+[[lights.group]]
+name = "ta_right"
+patterns = ["sweep_right"]
