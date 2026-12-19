@@ -1,0 +1,17 @@
+loaded
+frames 5
+click tool.Add
+click tool.add.Position marker
+click viewport 0.53 0.46
+frames 5
+screenshot map.png
+selected POS_1
+remember
+drag gizmo.x 65 0
+moved
+key ctrl+z
+unmoved
+key ctrl+y
+moved
+key ctrl+s
+frames 4

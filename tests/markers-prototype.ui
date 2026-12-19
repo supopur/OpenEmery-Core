@@ -1,0 +1,34 @@
+loaded
+gone markers.add
+click tool.Vehicle
+wait markers.add
+frames 5
+click markers.row.3
+screenshot proto.png
+click markers.add
+frames 3
+selected POS_1
+remember
+drag gizmo.x 50 0
+moved
+key ctrl+z
+unmoved
+key ctrl+y
+moved
+key r
+key z
+key 9
+key 0
+key enter
+key s
+key 2
+key enter
+key ctrl+s
+frames 5
+screenshot after.png
+click vehicle.root
+selected none
+click marker.GR
+selected GR
+click tool.Lights
+gone markers.add

@@ -54,9 +54,11 @@ The [map marker](tests/playground/freeplay.oemarkers.toml) sets the home positio
    shuts down. G2 stays open. **Recall crew** also stows the hardware, closes
    open compartments and boards the crew.
 
-In the editor, open the map or prototype, enable **Position markers** and use
-**Add at center**. Enter a name, coordinates and yaw. A compartment can also
-specify its door and equipment counts. Use **Save markers**. Copy playground
+In the editor, open the freeplay map and choose **Add → Position marker**, then
+click the terrain. For the HLF, open the prototype, choose **Edit prototype**, and
+click **+** beside **Position markers** in the Outliner. Select a marker in the
+viewport or Outliner to edit its transform, door and equipment in the Inspector.
+Use **Ctrl+S** to save. Copy playground
 edits back to `tests/playground` before refreshing the local mod.
 
 ## Vehicle positioning and traffic advisor
@@ -116,6 +118,7 @@ and string keys). Command names ignore case, so do not add one that differs only
 | `tests/run.sh smoke` (default) | Probe the mod alone against an empty base with oe-tool |
 | `tests/run.sh full` | Probe the base game, campaign and mod with oe-tool |
 | `tests/viewer-response.sh` | OECore-only HLF response and traffic audio check |
+| `tests/editor-markers.sh` | OECore-only map and HLF marker editing, transforms, undo and save |
 | `tests/viewer-markers.sh` | OECore-only rotated spawn, local marker transforms and interrupted door animation |
 | `tests/viewer-hardware.sh` | OECore-only compartment panel, generator, light mast and stowage |
 | `tests/viewer-position.sh` | OECore-only TA cycle, marker heading, boarding and station return check |
