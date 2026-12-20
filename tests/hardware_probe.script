@@ -6,6 +6,7 @@ void HardwareProbe(GameObject* v, int timer, int user)
     GameObject* p = crew.GetObject(0);
     if (p == NULL || !p->IsValid()) return;
     if (tick == 1) {
+        System::Log("HLF %s", v->GetPrototypeFileName());
         System::Log("MARKERS map=%i vehicle=%i item=%i", OEMarkers::Count(NULL), OEMarkers::Count(v), OEMarkers::ForItem(v, "extinguisher"));
         Game::ExecuteCommand("OECoreCompartments", v, v);
     }

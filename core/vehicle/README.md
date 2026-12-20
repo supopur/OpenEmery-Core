@@ -189,7 +189,7 @@ Replaces `VCmdUpgrade`.
 
 ## Compartments, generator and light mast
 
-The [HLF marker file](../../tests/playground/1_HLF_1.oemarkers.toml) defines the
+The [HLF marker file](../../tests/playground/OECore_HLF_1.oeproto.oemarkers.toml) defines the
 walk order, standing positions, facing, door names and inventory. The same prototype
 file serves every HLF of that type. `OEMarkers::ForItem` resolves a key directly.
 `OECoreTables::Inventory` initializes stock on each unit. Only the remaining counts

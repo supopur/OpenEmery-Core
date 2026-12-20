@@ -21,10 +21,22 @@ This opens the viewer with sound. On first use it copies the local AUBMP install
 from `../OpenEmery/reference/mods/AUBMP` (override with `AUBMP_DIR`), excluding scripts.
 The copy in `tests/AUBMP-OECore` is ignored by Git. Each launch refreshes OECore
 commands, mission, strings and configuration there. Run `tests/run.sh prepare` to refresh
-without launching. Keep your changes in the sources outside that generated directory.
+without launching. Build the matching `oe-tool` target first (default
+`../OpenEmery/build/release`, override with `OE_BUILD` or `OE_TOOL`).
+
+In the editor, open **tests/AUBMP-OECore** and search **OECore_HLF_1** under
+**Prototypes → Vehicles → OECore**. The fleet spawns `OECore_HLF_1.oeproto.toml`
+directly. The first preparation converts the local AUBMP HLF, embeds the advisor
+lights and replaces the bottle and tennis ball helpers with native markers.
+OECore assigns the vehicle commands in service. The original model and functional
+parts still come from the mod.
+
+Normal preparation preserves editor changes to the native HLF and its markers.
+`OECORE_REBUILD_HLF=1 tests/run.sh prepare` **overwrites both files** from the
+local source and the tracked conversion settings. Back up edits before rebuilding.
 
 The [map marker](tests/playground/freeplay.oemarkers.toml) sets the home position and facing.
-[Vehicle markers](tests/playground/1_HLF_1.oemarkers.toml) define the equipment bays.
+[Vehicle markers](tests/playground/OECore_HLF_1.oeproto.oemarkers.toml) define the equipment bays.
 [Configuration](tests/playground/oetables.toml) selects the vehicle, crew and response settings.
 
 1. Select the HLF and right-click more than 800 units down the road. The siren
@@ -58,7 +70,7 @@ In the editor, open the freeplay map and choose **Add → Position marker**, the
 click the terrain. For the HLF, open the prototype, choose **Edit prototype**, and
 click **+** beside **Position markers** in the Outliner. Select a marker in the
 viewport or Outliner to edit its transform, door and equipment in the Inspector.
-Use **Ctrl+S** to save. Copy playground
+Use **Ctrl+S** to save. Copy map marker
 edits back to `tests/playground` before refreshing the local mod.
 
 ## Vehicle positioning and traffic advisor

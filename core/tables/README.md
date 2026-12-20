@@ -19,7 +19,7 @@ The [playground](../../tests/playground/oetables.toml) uses native position mark
 Set `generator_marker` to the marker name for the generator, `generator_anyone` to
 allow other crew to operate it, `compartment_menu` to show manual controls, and
 `close_on_move` to close shutters on departure (false blocks movement until closed).
-Each item in [marker equipment](../../tests/playground/1_HLF_1.oemarkers.toml) overrides
+Each item in [marker equipment](../../tests/playground/OECore_HLF_1.oeproto.oemarkers.toml) overrides
 its equipment table row. For other items use one equipment row per vehicle and item. A positive count grants the matching
 `core.equip.has.<item>` tag. The prototype must also support that equipment.
 

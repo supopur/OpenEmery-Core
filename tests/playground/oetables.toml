@@ -5,7 +5,7 @@ id = "Station1"
 [[fleet]]
 id = "OECoreEngine"
 station = "Station1"
-vehicle = "mod:Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.e4p"
+vehicle = "mod:Prototypes/Vehicles/OECore/OECore_HLF_1.oeproto.toml"
 crew = "mod:Prototypes/Persons/01 Feuerwehr Auenburg/FWM.e4p"
 spawn = "Station1"
 machinist = "mod:Prototypes/Persons/01 Feuerwehr Auenburg/FWM_MA.e4p"
@@ -15,7 +15,7 @@ horn = "mod:Audio/FX/car sounds/1_HLF_1/airhorn.wav"
 horn_interrupts = true
 
 [[vehicles]]
-id = "mod:Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.e4p"
+id = "mod:Prototypes/Vehicles/OECore/OECore_HLF_1.oeproto.toml"
 blue = false
 traffic_advisor = true
 position_marker = "mod:Prototypes/Vehicles/wFreeplay/pos_maker2.e4p"

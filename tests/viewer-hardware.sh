@@ -18,7 +18,8 @@ cd "$out"
 
 awk '
 /script error:|--input:/ { print; failed=1 }
-/MARKERS map=1 vehicle=7 item=2/ { markers=1 }
+/HLF mod:Prototypes\/Vehicles\/OECore\/OECore_HLF_1\.oeproto\.toml/ { native=1 }
+/MARKERS map=1 vehicle=12 item=2/ { markers=1 }
 /BAYS G6=1/ { manual=1 }
 /door=1 moving=1 phase=1 PU=1/ { starting=1 }
 starting && /phase=2 PU=1 mast=1 ready=1/ { raised=1 }
@@ -28,7 +29,7 @@ folding && /phase=0 PU=0 mast=0 ready=0 seats=1/ { unplugged=1 }
 unplugged && /BAYS G6=0/ { shut=1 }
 shut && /door=0 moving=0 phase=0 PU=0 mast=0 ready=0 seats=2/ { aboard=1 }
 END {
-    if (failed || !markers || !manual || !aboard) {
+    if (failed || !native || !markers || !manual || !aboard) {
         print "Check viewer.log", markers, manual, starting, raised, aimed, folding, unplugged, shut, aboard
         exit 1
     }
