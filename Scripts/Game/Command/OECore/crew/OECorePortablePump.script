@@ -1,9 +1,7 @@
-// OECore crew/OECorePumpTS (do not edit)
+// OECore crew/OECorePortablePump (do not edit)
 // SPDX-License-Identifier: MIT-0
 //
-// 4-person portable pump (TS) lifecycle: take from vehicle, set down, open at
-// water, close, and return to vehicle. Uses OETags and OEData instead of
-// UserData + 777 offsets.
+// Four crew members carry the portable pump between the vehicle and the water.
 
 // >>> OECore helper: config/OECoreConfig
 // OECore settings (MIT-0). Edit config/OECoreConfig.script, not this copy.
@@ -185,8 +183,7 @@ public:
 // requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck, util/OECorePlayer
 // OECore (MIT-0). Do not edit this copy; see core/crew.
 // Per-person carried equipment state, per-player menu tabs, and vehicle stock
-// backed by OEData, OETags, and OEQuery. Replaces FOXEquipBlock, FOXHabe*,
-// UserData vehicle-ID links, and global tab variables.
+// backed by OEData, OETags, and OEQuery.
 class OECoreEquip
 {
 public:
@@ -334,11 +331,30 @@ public:
 };
 // <<< OECore helper: crew/OECoreEquip
 
-object OECorePumpTSTake : CommandScript
+class OECorePumpCrew
 {
-    OECorePumpTSTake()
+public:
+    static void Release(GameObject* pump)
     {
-        SetIcon("ICON_TS");
+        GameObjectList carriers = OETags::Find("core.portable_pump.carrier");
+        for (int i = 0; i < carriers.GetNumObjects(); i++) {
+            GameObject* c = carriers.GetObject(i);
+            if (c == NULL || !c->IsValid()) continue;
+            GameObject* source = OEData::GetObject(c, "core.portable_pump.source");
+            if (source == NULL || source->GetID() != pump->GetID()) continue;
+            OEData::Remove(c, "core.portable_pump.source");
+            if (c->IsHidden()) c->Show();
+            OETags::Remove(c, "core.portable_pump.carrier");
+            OEData::Remove(c, "core.portable_pump.at_source");
+        }
+    }
+};
+
+object OECoreTakePortablePump : CommandScript
+{
+    OECoreTakePortablePump()
+    {
+        SetIcon("oecore_portable_pump");
         SetCursor("liftwithcrane");
         SetGroupID(30111);
         SetGroupLeader(true);
@@ -356,7 +372,7 @@ object OECorePumpTSTake : CommandScript
         for (int i = 0; i < 4; i++) {
             GameObject* obj = sel.GetObject(i);
             if (!OECoreEquip::CanTake(obj)) return false;
-            if (!obj->HasCommand("OECorePumpTSTake")) return false;
+            if (!obj->HasCommand("OECoreTakePortablePump")) return false;
         }
         return true;
     }
@@ -365,8 +381,8 @@ object OECorePumpTSTake : CommandScript
     {
         if (Target == NULL || !Target->IsValid() || Target->GetType() != ACTOR_VEHICLE) return false;
         Vehicle v(Target);
-        if (OETags::Has(&v, "core.ts.available")) return true;
-        return OETags::Has(&v, "core.ts.deployed") && v.GetNumUsedConnectors() == 0;
+        if (OETags::Has(&v, "core.portable_pump.available")) return true;
+        return OETags::Has(&v, "core.portable_pump.deployed") && v.GetNumUsedConnectors() == 0;
     }
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
@@ -376,30 +392,35 @@ object OECorePumpTSTake : CommandScript
         Person p(Caller);
         if (!p.IsValid()) return;
 
-        OETags::Add(&p, "core.ts.carrier");
-        OEData::SetObject(&p, "core.ts.source", &v);
-        OEData::Remove(&p, "core.ts.at_source");
+        OETags::Add(&p, "core.portable_pump.carrier");
+        OEData::SetObject(&p, "core.portable_pump.source", &v);
+        OEData::Remove(&p, "core.portable_pump.at_source");
         p.PushActionMove(ACTION_NEWLIST, &v, TARGET_EQUIPMENTDOOR);
         p.PushActionTurnTo(ACTION_APPEND, &v);
-        OEEvent::Subscribe("Arrived", "OECorePumpTSTake::OnCarrierArrived", &p);
+        OEEvent::Subscribe("Arrived", "OECoreTakePortablePump::OnCarrierArrived", &p);
     }
 
     void OnCarrierArrived(GameObject* Obj, int Sub, int User)
     {
         OEEvent::Unsubscribe(Sub);
-        if (Obj == NULL || !Obj->IsValid() || OEEvent::GetInt() != 1) return;
-        GameObject* src = OEData::GetObject(Obj, "core.ts.source");
+        if (Obj == NULL || !Obj->IsValid()) return;
+        if (OEEvent::GetInt() != 1) {
+            OETags::Remove(Obj, "core.portable_pump.carrier");
+            OEData::Remove(Obj, "core.portable_pump.source");
+            return;
+        }
+        GameObject* src = OEData::GetObject(Obj, "core.portable_pump.source");
         if (src == NULL || !src->IsValid()) return;
 
-        OEData::SetBool(Obj, "core.ts.at_source", true);
-        GameObjectList carriers = OETags::Find("core.ts.carrier");
+        OEData::SetBool(Obj, "core.portable_pump.at_source", true);
+        GameObjectList carriers = OETags::Find("core.portable_pump.carrier");
         int ready = 0;
         for (int i = 0; i < carriers.GetNumObjects(); i++) {
             GameObject* c = carriers.GetObject(i);
             if (c == NULL || !c->IsValid()) continue;
-            GameObject* csrc = OEData::GetObject(c, "core.ts.source");
+            GameObject* csrc = OEData::GetObject(c, "core.portable_pump.source");
             if (csrc != NULL && csrc->GetID() == src->GetID() &&
-                OEData::GetBool(c, "core.ts.at_source", false)) {
+                OEData::GetBool(c, "core.portable_pump.at_source", false)) {
                 ready++;
             }
         }
@@ -409,77 +430,74 @@ object OECorePumpTSTake : CommandScript
         for (int i = 0; i < carriers.GetNumObjects() && hidden < 4; i++) {
             GameObject* c = carriers.GetObject(i);
             if (c == NULL || !c->IsValid()) continue;
-            GameObject* csrc = OEData::GetObject(c, "core.ts.source");
+            GameObject* csrc = OEData::GetObject(c, "core.portable_pump.source");
             if (csrc != NULL && csrc->GetID() == src->GetID() &&
-                OEData::GetBool(c, "core.ts.at_source", false)) {
-                OEData::Remove(c, "core.ts.at_source");
+                OEData::GetBool(c, "core.portable_pump.at_source", false)) {
+                OEData::Remove(c, "core.portable_pump.at_source");
                 c->Hide();
                 hidden++;
             }
         }
-        bool fromVehicle = OETags::Has(src, "core.ts.available");
+        bool fromVehicle = OETags::Has(src, "core.portable_pump.available");
         if (fromVehicle) {
             Vehicle v(src);
             if (v.IsValid()) v.PlayAnimOpenDoor(DAT_EQUIPMENT, 1.0f, NULL);
         }
-        OETimer::After(fromVehicle ? 1.9f : 1.0f, "OECorePumpTSTake::OnSpawnCarried", src);
+        OETimer::After(fromVehicle ? 1.9f : 1.0f, "OECoreTakePortablePump::OnSpawnCarried", src);
     }
 
     void OnSpawnCarried(GameObject* Owner, int Timer, int User)
     {
         if (Owner == NULL || !Owner->IsValid()) return;
-        if (OETags::Has(Owner, "core.ts.available")) {
-            OETags::Remove(Owner, "core.ts.available");
+        if (OETags::Has(Owner, "core.portable_pump.available")) {
+            OETags::Remove(Owner, "core.portable_pump.available");
             Vehicle v(Owner);
             if (v.IsValid()) v.PlayAnimCloseDoor(DAT_EQUIPMENT, 1.0f, NULL);
         } else {
-            OETags::Remove(Owner, "core.ts.deployed");
+            OETags::Remove(Owner, "core.portable_pump.deployed");
         }
-        OEData::SetBool(Owner, "core.ts.carried", true);
+        OEData::SetBool(Owner, "core.portable_pump.carried", true);
     }
 };
 
-object OECorePumpTSDown : CommandScript
+object OECoreSetDownPortablePump : CommandScript
 {
-    OECorePumpTSDown()
+    OECoreSetDownPortablePump()
     {
-        SetIcon("ICON_TS");
+        SetIcon("oecore_portable_pump");
         SetRestrictions(RESTRICT_SELFEXECUTE);
         SetPossibleCallers(ACTOR_VEHICLE);
     }
 
-    bool CheckPossible(GameObject* Caller) { return Caller != NULL && Caller->IsValid(); }
+    bool CheckPossible(GameObject* Caller)
+    {
+        return Caller != NULL && Caller->IsValid() && OEData::Has(Caller, "core.portable_pump.carried") &&
+            !OEData::Has(Caller, "core.portable_pump.home_target");
+    }
     bool CheckTarget(GameObject* Caller, Actor* Target, int childID) { return OECoreCheck::IsSelf(Caller, Target); }
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
         if (Caller == NULL || !Caller->IsValid()) return;
-        OETimer::After(0.55f, "OECorePumpTSDown::OnPutDown", Caller);
+        OETimer::After(0.55f, "OECoreSetDownPortablePump::OnPutDown", Caller);
     }
 
     void OnPutDown(GameObject* Owner, int Timer, int User)
     {
         if (Owner == NULL || !Owner->IsValid()) return;
-        OEData::Remove(Owner, "core.ts.carried");
-        OETags::Add(Owner, "core.ts.deployed");
-        OEData::SetBool(Owner, "core.ts.open", false);
+        OEData::Remove(Owner, "core.portable_pump.carried");
+        OETags::Add(Owner, "core.portable_pump.deployed");
+        OEData::SetBool(Owner, "core.portable_pump.open", false);
 
-        GameObjectList carriers = OETags::Find("core.ts.carrier");
-        for (int i = 0; i < carriers.GetNumObjects(); i++) {
-            GameObject* c = carriers.GetObject(i);
-            if (c == NULL || !c->IsValid()) continue;
-            if (c->IsHidden()) c->Show();
-            OETags::Remove(c, "core.ts.carrier");
-            OEData::Remove(c, "core.ts.at_source");
-        }
+        OECorePumpCrew::Release(Owner);
     }
 };
 
-object OECorePumpTSOpen : CommandScript
+object OECoreOpenPortablePump : CommandScript
 {
-    OECorePumpTSOpen()
+    OECoreOpenPortablePump()
     {
-        SetIcon("ICON_PUMP");
+        SetIcon("oecore_open_pump");
         SetCursor("dive");
         SetPossibleCallers(ACTOR_VEHICLE);
         SetValidTargets(ACTOR_FLOOR);
@@ -490,7 +508,7 @@ object OECorePumpTSOpen : CommandScript
         if (Caller == NULL || !Caller->IsValid()) return false;
         Vehicle v(Caller);
         if (!v.IsValid() || v.GetNumUsedConnectors() != 0) return false;
-        return !OEData::GetBool(&v, "core.ts.open", false);
+        return !OEData::GetBool(&v, "core.portable_pump.open", false);
     }
 
     bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
@@ -508,20 +526,20 @@ object OECorePumpTSOpen : CommandScript
         if (!v.IsValid()) return;
         Vector pos = Game::GetCommandPos();
         v.PushActionTurnTo(ACTION_NEWLIST, pos);
-        OETimer::After(10.0f, "OECorePumpTSOpen::OnOpened", &v);
+        OETimer::After(10.0f, "OECoreOpenPortablePump::OnOpened", &v);
     }
 
     void OnOpened(GameObject* Owner, int Timer, int User)
     {
         if (Owner == NULL || !Owner->IsValid()) return;
         Owner->SetAnimation("open");
-        OEData::SetBool(Owner, "core.ts.open", true);
+        OEData::SetBool(Owner, "core.portable_pump.open", true);
     }
 };
 
-object OECorePumpTSClose : CommandScript
+object OECoreClosePortablePump : CommandScript
 {
-    OECorePumpTSClose()
+    OECoreClosePortablePump()
     {
         SetIcon("stop");
         SetRestrictions(RESTRICT_SELFEXECUTE);
@@ -532,7 +550,7 @@ object OECorePumpTSClose : CommandScript
     {
         if (Caller == NULL || !Caller->IsValid()) return false;
         Vehicle v(Caller);
-        return v.IsValid() && v.GetNumUsedConnectors() == 0 && OEData::GetBool(&v, "core.ts.open", false);
+        return v.IsValid() && v.GetNumUsedConnectors() == 0 && OEData::GetBool(&v, "core.portable_pump.open", false);
     }
 
     bool CheckTarget(GameObject* Caller, Actor* Target, int childID) { return OECoreCheck::IsSelf(Caller, Target); }
@@ -540,75 +558,77 @@ object OECorePumpTSClose : CommandScript
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
         if (Caller == NULL || !Caller->IsValid()) return;
-        OETimer::After(10.0f, "OECorePumpTSClose::OnClosed", Caller);
+        OETimer::After(10.0f, "OECoreClosePortablePump::OnClosed", Caller);
     }
 
     void OnClosed(GameObject* Owner, int Timer, int User)
     {
         if (Owner == NULL || !Owner->IsValid()) return;
         Owner->SetAnimation("close");
-        OEData::SetBool(Owner, "core.ts.open", false);
+        OEData::SetBool(Owner, "core.portable_pump.open", false);
     }
 };
 
-object OECorePumpTSReturn : CommandScript
+object OECoreReturnPortablePump : CommandScript
 {
-    OECorePumpTSReturn()
+    OECoreReturnPortablePump()
     {
-        SetIcon("ICON_TS_DE");
+        SetIcon("oecore_return_pump");
         SetCursor("drop");
         SetPossibleCallers(ACTOR_VEHICLE);
         SetValidTargets(ACTOR_VEHICLE);
     }
 
-    bool CheckPossible(GameObject* Caller) { return Caller != NULL && Caller->IsValid(); }
+    bool CheckPossible(GameObject* Caller)
+    {
+        return Caller != NULL && Caller->IsValid() && OEData::Has(Caller, "core.portable_pump.carried") &&
+            !OEData::Has(Caller, "core.portable_pump.home_target");
+    }
 
     bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
     {
         if (Target == NULL || !Target->IsValid() || Target->GetType() != ACTOR_VEHICLE) return false;
         GameObject g(Target);
-        return OETags::Has(&g, "core.ts.home");
+        return OETags::Has(&g, "core.portable_pump.home");
     }
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
         Vehicle pump(Caller);
         Vehicle home(Target);
-        if (!pump.IsValid() || !home.IsValid()) return;
-        OEData::SetObject(&pump, "core.ts.home_target", &home);
+        if (!CheckPossible(Caller) || !CheckTarget(Caller, Target, childID) || !pump.IsValid() || !home.IsValid()) return;
+        OEData::SetObject(&pump, "core.portable_pump.home_target", &home);
         pump.PushActionMove(ACTION_NEWLIST, &home, TARGET_EQUIPMENTDOOR);
-        OETimer::After(1.0f, "OECorePumpTSReturn::OnStep1", &pump);
+        OEEvent::Subscribe("Arrived", "OECoreReturnPortablePump::AtHome", &pump);
     }
 
-    void OnStep1(GameObject* Owner, int Timer, int User)
+    void AtHome(GameObject* Owner, int subscription, int user)
     {
+        OEEvent::Unsubscribe(subscription);
         if (Owner == NULL || !Owner->IsValid()) return;
-        GameObject* homeObj = OEData::GetObject(Owner, "core.ts.home_target");
-        if (homeObj != NULL && homeObj->IsValid()) {
-            Vehicle home(homeObj);
-            if (home.IsValid()) home.PlayAnimCloseDoor(DAT_EQUIPMENT, 1.0f, NULL);
+        GameObject* homeObj = OEData::GetObject(Owner, "core.portable_pump.home_target");
+        if (OEEvent::GetInt() != 1 || homeObj == NULL || !homeObj->IsValid()) {
+            OEData::Remove(Owner, "core.portable_pump.home_target");
+            return;
         }
-        OETimer::After(1.7f, "OECorePumpTSReturn::OnStep2", Owner);
+        Vehicle home(homeObj);
+        if (home.IsValid()) home.PlayAnimCloseDoor(DAT_EQUIPMENT, 1.0f, NULL);
+        OETimer::After(1.7f, "OECoreReturnPortablePump::FinishReturn", Owner);
     }
 
-    void OnStep2(GameObject* Owner, int Timer, int User)
+    void FinishReturn(GameObject* Owner, int Timer, int User)
     {
         if (Owner == NULL || !Owner->IsValid()) return;
-        GameObject* homeObj = OEData::GetObject(Owner, "core.ts.home_target");
-        if (homeObj != NULL && homeObj->IsValid()) {
-            OETags::Add(homeObj, "core.ts.available");
+        GameObject* homeObj = OEData::GetObject(Owner, "core.portable_pump.home_target");
+        if (homeObj == NULL || !homeObj->IsValid()) {
+            OEData::Remove(Owner, "core.portable_pump.home_target");
+            return;
         }
-        GameObjectList carriers = OETags::Find("core.ts.carrier");
-        for (int i = 0; i < carriers.GetNumObjects(); i++) {
-            GameObject* c = carriers.GetObject(i);
-            if (c == NULL || !c->IsValid()) continue;
-            if (c->IsHidden()) c->Show();
-            OETags::Remove(c, "core.ts.carrier");
-            OEData::Remove(c, "core.ts.at_source");
-        }
-        OEData::Remove(Owner, "core.ts.home_target");
-        OEData::Remove(Owner, "core.ts.carried");
-        if (homeObj == NULL || Owner->GetID() != homeObj->GetID()) {
+        OETags::Add(homeObj, "core.portable_pump.available");
+        OECorePumpCrew::Release(Owner);
+        OEData::Remove(Owner, "core.portable_pump.home_target");
+        OEData::Remove(Owner, "core.portable_pump.carried");
+        if (Owner->GetID() != homeObj->GetID() && !OETags::Has(Owner, "core.vehicle")) {
             Owner->PushActionDeleteOwner(ACTION_NEWLIST);
         }
     }

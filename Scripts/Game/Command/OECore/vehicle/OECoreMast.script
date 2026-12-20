@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT-0
 //
 // Deploys, aims, and retracts a vehicle's light mast using OEData and OETimer.
-// Replaces VCmdLichtmast.script (VCmdLiMa, TurnLM, RWLightOff, RWLightOff02).
 
 // >>> OECore helper: config/OECoreConfig
 // OECore settings (MIT-0). Edit config/OECoreConfig.script, not this copy.
@@ -246,12 +245,9 @@ public:
         return OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
     }
 
-    static int Capacity(GameObject* v, const char* suit, int fallback)
+    static int SuitCapacity(GameObject* v, const char* suit)
     {
-        char key[128];
-        snprintf(key, 128, "core.vehicle.cap.%s", suit);
-        int n = OEConfig::RowInt("vehicles", VehicleRow(v), suit, fallback);
-        return OEData::GetInt(v, key, n);
+        return OEConfig::RowInt("vehicles", VehicleRow(v), suit, 0);
     }
 
     static void Inventory(GameObject* v)
@@ -287,7 +283,7 @@ public:
 class OECoreLights
 {
 public:
-    static bool Available(GameObject* v)
+    static bool IsAlarmed(GameObject* v)
     {
         return v != NULL && v->IsValid() && OEData::GetBool(v, "core.vehicle.alarmed", false);
     }
@@ -484,7 +480,7 @@ public:
         veh.AssignCommand("OECoreBlueLights");
         veh.AssignCommand("OECoreSiren");
         veh.AssignCommand("OECoreHazard");
-        veh.AssignCommand("OECoreAutoSiren");
+        veh.AssignCommand("OECoreAutomaticResponse");
         veh.AssignCommand("OECoreHeadlights");
         veh.AssignCommand("OECoreSceneLights");
         if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
@@ -493,7 +489,8 @@ public:
         if (OEConfig::RowBool("vehicles", row, "compartment_menu", false))
             veh.AssignCommand("OECoreCompartments");
         const char* mast = OEConfig::RowString("vehicles", row, "mast", "");
-        if (mast[0] != 0) veh.AssignCommand("OECoreMast");
+        const char* child = OEConfig::RowString("vehicles", row, "mast_child", "");
+        if (mast[0] != 0 && child[0] != 0 && veh.HasChild(child)) veh.AssignCommand("OECoreMast");
         veh.AssignCommand("OECoreMount");
         veh.AssignCommand("OECoreDismount");
         const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");
@@ -564,12 +561,12 @@ object OECoreMast : CommandScript
             return;
         }
         int row = OECoreTables::VehicleRow(Caller);
-        const char* configured = OEConfig::RowString("vehicles", row, "mast", "");
-        const char* proto = OEData::GetString(Caller, "core.mast.proto", configured);
-        if (!Caller->HasChild("LM") || proto[0] == 0) return;
+        const char* proto = OEConfig::RowString("vehicles", row, "mast", "");
+        const char* child = OEConfig::RowString("vehicles", row, "mast_child", "");
+        if (child[0] == 0 || !Caller->HasChild(child) || proto[0] == 0) return;
         GameObject mast = Game::CreateObject(proto, "oecore_mast");
         if (!mast.IsValid()) return;
-        mast.SetPosition(Caller->GetChildPosition("LM"));
+        mast.SetPosition(Caller->GetChildPosition(child));
         mast.SetPlayerMP(Caller->GetPlayerMP());
         mast.SetSelectable(false);
         mast.SetRotation(Caller);
@@ -577,7 +574,7 @@ object OECoreMast : CommandScript
         OEData::SetObject(Caller, "core.mast.obj", &mast);
         OEData::SetObject(&mast, "core.mast.vehicle", Caller);
         OEData::SetBool(Caller, "core.mast.deployed", true);
-        Caller->SetChildEnabled("LM", false);
+        Caller->SetChildEnabled(child, false);
         OEEvent::Subscribe("AnimationFinished", "OECoreMast::Finished", &mast);
         OEAnimation::Play(&mast, "", false, 2.0f);
     }
@@ -602,7 +599,8 @@ object OECoreMast : CommandScript
 
     void Restore(GameObject* v)
     {
-        v->SetChildEnabled("LM", true);
+        int row = OECoreTables::VehicleRow(v);
+        v->SetChildEnabled(OEConfig::RowString("vehicles", row, "mast_child", ""), true);
         v->RemoveCommand("OECoreMastAim");
         OEData::Remove(v, "core.mast.ready");
         OEData::Remove(v, "core.mast.obj");

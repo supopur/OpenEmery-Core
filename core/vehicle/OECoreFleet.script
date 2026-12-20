@@ -4,8 +4,11 @@
 class OECoreFleet
 {
 public:
-    static void Spawn(const char* station, Vector fallback, int player)
+    static void SpawnStation(int row, int player)
     {
+        const char* station = OEConfig::RowString("stations", row, "id", "");
+        if (station[0] == 0) return;
+        bool useRoad = OEConfig::RowBool("stations", row, "nearest_road", false);
         for (int i = 0; i < OEConfig::RowCount("fleet"); i++) {
             if (StrCompare(station, OEConfig::RowString("fleet", i, "station", "")) != 0) continue;
             const char* name = OEConfig::RowString("fleet", i, "id", "");
@@ -13,17 +16,19 @@ public:
             if (proto[0] == 0 || name[0] == 0) continue;
             GameObjectList existing = Game::GetGameObjects(name);
             if (existing.GetNumObjects() > 0) continue;
-            Vector pos = fallback;
-            const char* marker = OEConfig::RowString("fleet", i, "spawn", "");
+            const char* marker = OEConfig::RowString("fleet", i, "spawn", station);
             int point = OEMarkers::Find(NULL, marker);
-            if (point >= 0) pos = OEMarkers::Position(NULL, point);
-            else if (marker[0] != 0) {
-                ActorList points(marker);
-                if (points.GetNumActors() == 0) {
-                    OECoreLog::Warn("spawn", marker);
-                    continue;
-                }
-                pos = points.GetActor(0)->GetPosition();
+            Vector pos;
+            if (point >= 0) {
+                pos = OEMarkers::Position(NULL, point);
+            } else if (useRoad && StrCompare(marker, station) == 0) {
+                float x = OEConfig::RowFloat("stations", row, "x", 0.0f);
+                float y = OEConfig::RowFloat("stations", row, "y", 0.0f);
+                float z = OEConfig::RowFloat("stations", row, "z", 0.0f);
+                pos = OEQuery::NearestRoadPoint(Vector(x, y, z));
+            } else {
+                OECoreLog::Warn("Missing spawn marker", marker);
+                continue;
             }
             Vehicle v = OECoreSpawn::NewVehicle(proto, name, pos, OECoreConfig::SpawnRadius());
             if (!v.IsValid()) continue;
@@ -50,16 +55,16 @@ public:
             for (int j = 0; j < seats && v.GetFreePassengers() > 0 && crew[0] != 0; j++) {
                 char label[128];
                 snprintf(label, 128, "%s_%i", name, j + 1);
-                const char* driver = OEConfig::RowString("fleet", i, "machinist", "");
-                bool machinist = j == 0 && driver[0] != 0;
-                Person p = OECoreSpawn::NewPerson(machinist ? driver : crew, label, pos, OECoreConfig::SpawnRadius());
+                const char* driver = OEConfig::RowString("fleet", i, "pump_operator", "");
+                bool pumpOperator = j == 0 && driver[0] != 0;
+                Person p = OECoreSpawn::NewPerson(pumpOperator ? driver : crew, label, pos, OECoreConfig::SpawnRadius());
                 if (!p.IsValid()) break;
                 p.SetPlayerMP(v.GetPlayerMP());
                 p.SetSelectable(true);
                 p.SetCommandable(true);
                 p.AssignCommand("MoveTo");
-                if (machinist) OETags::Add(&p, "core.machinist");
-                if (machinist || OEConfig::RowBool("vehicles", OECoreTables::VehicleRow(&v), "generator_anyone", false))
+                if (pumpOperator) OETags::Add(&p, "core.pump_operator");
+                if (pumpOperator || OEConfig::RowBool("vehicles", OECoreTables::VehicleRow(&v), "generator_anyone", false))
                     p.AssignCommand("OECoreGenerator");
                 // The native equipment button replaces the command bar while open.
                 p.RemoveCommand("GetFirehose");

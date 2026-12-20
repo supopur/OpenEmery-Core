@@ -1,17 +1,29 @@
 # OpenEmery Core
 
-Command and utility scripts that Emergency 4 mods can start from, written for
-OpenEmery's script API. You copy them into your mod and change them
-freely, the way most mods are copies of an older mod. **Licence: MIT-0** (no credit needed).
+OECore is a set of commands and helpers for OpenEmery. The scripts use native
+events, configuration tables and position markers. You can adapt them under
+[MIT-0](LICENSE).
 
-The bundle is **not** shipped with the engine and does **not** run in the original game.
+## Development rules
+
+Design commands around the player's action, the state it changes and the event
+that completes or cancels it. Reference mods help explain gameplay. OECore can
+change names, data formats and behavior without maintaining compatibility.
+Update scripts, examples, tests and docs together when a contract changes.
+
+- Use descriptive English names for actions, markers, settings and events.
+- Put mod settings in tables and geometry in markers. Use typed object data
+  for live state, tags for membership and object references for ownership.
+- Prefer events to polling. Cancel subscriptions and timers when their work ends.
+- Keep asset-specific identifiers in the import or configuration that binds
+  them. Leave OpenEmery's legacy APIs unchanged.
 
 The first freeplay drill uses one fire engine, two firefighters and a smoking training car.
 It runs on the local AUBMP freeplay map with OECore scripts. The drill disables random incidents while you practise.
 
 ## Run the drill
 
-Use an OpenEmery build with OEMarkers, OEAnimation and OELights. With the engine in the sibling OpenEmery directory, run
+Use Python 3.11 or newer and an OpenEmery build with OEMarkers, OEAnimation and OELights. With the engine in the sibling OpenEmery directory, run
 
 ```sh
 tests/run.sh play
@@ -30,6 +42,11 @@ directly. The first preparation converts the local AUBMP HLF, embeds the advisor
 lights and replaces the bottle and tennis ball helpers with native markers.
 OECore assigns the vehicle commands in service. The original model and functional
 parts still come from the mod.
+
+[Command icon bindings](tests/playground/icons.toml) supply temporary art in
+`UI/Game/Icons/Commands` under the local mod. Replace the `oecore_*` DDS files
+there to change the icons. Preparation only fills missing files. For your own
+mod, supply your own art under the same English names.
 
 Normal preparation preserves editor changes to the native HLF and its markers.
 `OECORE_REBUILD_HLF=1 tests/run.sh prepare` **overwrites both files** from the
@@ -55,15 +72,15 @@ The [map marker](tests/playground/freeplay.oemarkers.toml) sets the home positio
 
 ## HLF compartments, generator and light mast
 
-1. Select the parked HLF and choose **Compartments and equipment**. Click G6 to
-   open the shutter and click again to close it. G5 shows current and maximum
+1. Select the parked HLF and choose **Compartments and equipment**. Click **RightRear** to
+   open the shutter and click again to close it. **LeftRear** shows current and maximum
    hose and extinguisher counts. Fetching gear opens the corresponding shutter.
-2. Unload the crew. Select the Maschinist (first seat), choose **Start or stop
-   generator** and target the HLF. Watch the firefighter walk to G2 and start the unit.
+2. Unload the crew. Select the pump operator (first seat), choose **Start or stop
+   generator** and target the HLF. Watch the firefighter walk to **RightFront** and start the unit.
 3. Select the HLF, choose **Raise or lower light mast**, wait two seconds, then
    aim at the ground or an object. Lowering the mast keeps the generator running.
 4. Try stopping the generator with the mast raised. It folds before the generator
-   shuts down. G2 stays open. **Recall crew** also stows the hardware, closes
+   shuts down. **RightFront** stays open. **Recall crew** also stows the hardware, closes
    open compartments and boards the crew.
 
 In the editor, open the freeplay map and choose **Add → Position marker**, then
@@ -87,9 +104,9 @@ edits back to `tests/playground` before refreshing the local mod.
 
 | Folder | What | Who edits it |
 |---|---|---|
-| `Scripts/Game/Command/OECore/` | the commands; copy this into your mod | do not edit |
-| `config/` | settings the helpers use | **you** |
-| `core/<module>/` | helper classes and each module's description | do not edit |
+| `Scripts/Game/Command/OECore/` | command scripts for your mod | OECore contributors |
+| `config/` | shared helper settings | **you** |
+| `core/<module>/` | helper classes and each module's description | OECore contributors |
 | `ext/` | your hooks (none yet) | **you** |
 | `strings/` | player text | you may translate |
 | `tools/oecore_sync.py` | copies helpers and settings into scripts | |
@@ -98,7 +115,7 @@ edits back to `tests/playground` before refreshing the local mod.
 Implemented in whole or part are [core utils](core/util/README.md),
 [config tables](core/tables/README.md), [lights and siren](core/lights/README.md),
 [vehicle commands](core/vehicle/README.md), [crew and equipment](core/crew/README.md),
-and the equipment return commands. Planned modules include [personnel](core/personnel/README.md), [stations and FMS](core/station/README.md),
+and the equipment return commands. Planned modules include [personnel](core/personnel/README.md), [stations and unit status](core/station/README.md),
 [dispatch and callouts](core/dispatch/README.md), [hospital](core/hospital/README.md),
 [police and traffic](core/police/README.md), [HUD buttons](core/hud/README.md),
 [water, ladder and boat](core/water/README.md),
@@ -118,10 +135,6 @@ and the equipment return commands. Planned modules include [personnel](core/pers
 6. To change a setting, edit `config/OECoreConfig.script` (your copy), then run
    `python3 tools/oecore_sync.py --config <your config folder> <your mod>/Scripts`.
 
-Use clear English names for OECore commands, settings and editor objects. Name
-markers by function, such as `Pump`, or by the matching compartment label, such
-as `G5`. Keep original asset identifiers where required to load or convert them.
-
 Prefix commands and classes with `OECore` and data and string keys with `core.`.
 Command names ignore case, so do not add one that differs only in case.
 
@@ -129,7 +142,7 @@ Command names ignore case, so do not add one that differs only in case.
 
 | Command | Purpose |
 |---|---|
-| `tests/run.sh prepare` | Stage the scripts and strings only |
+| `tests/run.sh prepare` | Prepare the local playground without launching it |
 | `tests/run.sh play` | Launch the staged mod in oe-viewer |
 | `tests/run.sh smoke` (default) | Probe the mod alone against an empty base with oe-tool |
 | `tests/run.sh full` | Probe the base game, campaign and mod with oe-tool |

@@ -1,29 +1,31 @@
-# Changelog
+# Change log
 
-Every release lists what was added, changed (behaviour) and removed, and **which edit-here
-files changed** (`config/`, `ext/`, `strings/`). Breaking changes only in major versions.
+## Unreleased
 
-## 0.1.0 (not released)
+### Changes for mod authors
 
-**Edit-here files:** all new: `config/OECoreConfig.script`, `strings/OECore_en.xml`, `ext/`
-(empty).
+- Start fleets from [station and fleet rows](core/tables/README.md). The
+  station ID selects the default map marker. Choose `nearest_road` explicitly
+  for coordinate-based placement. The first-seat operator uses `pump_operator`.
+- Configure `generator_marker`, `generator_animation`, `mast_child`, `mast`,
+  `divider`, upgrade settings and suit counts in vehicle rows. Missing suit
+  counts mean zero stock. Outfit prototypes come from the outfit table.
+- Update prototype command lists using the [equipment guide](core/crew/README.md)
+  and [vehicle guide](core/vehicle/README.md). Replace the whole command
+  directory to remove retired scripts. Portable pump state uses
+  `core.portable_pump.*`.
+- Use `OECoreAutomaticResponse` for automatic driving policy. Subscribe to
+  `OECoreResponseStarted`, `OECoreOnScene` and `OECoreDriveCompleted` for
+  movement updates. `OECoreStopResponseAudio` stops tracked horns and sirens.
+- HLF markers use English location names. Update existing local marker names
+  and `generator_marker` together. Back up editor changes before rebuilding
+  the [playground](README.md#run-the-drill).
+- Refresh [English command labels](strings/OECore_en.xml) and translations.
 
-**Added**
-- Repository layout, MIT-0 licence, a description of every planned module.
-- Core utils: commands `OECoreUnstuck`, `OECoreDebug`; helpers `OECoreVersion`, `OECoreLog`,
-  `OECoreText`, `OECoreRandom`, `OECoreSpawn`, `OECorePrototype`, `OECoreRotation`,
-  `OECoreTime`, `OECorePlayer`, `OECoreCheck`, `OECoreList`.
-- `tools/oecore_sync.py` and the test mod.
-- TOML fleet, equipment and outfit configuration in `Config/oetables.toml`.
-- Blue lights, siren, hazard lights, per-unit air horns and emergency driving.
-- Traffic advisor sequences, immediate destination marker rotation, crew recall
-  before returning to station and restored parking orientation.
-- Vehicle startup, mounting, dismounting, station return, upgrades, mast and outfit commands.
-- Equipment tabs, pickup, inventory returns, use commands and a portable pump.
-- A freeplay drill and separate runner modes for staging, playing and checking the mod.
+### Included features
 
-**Changed**
-
-- The bundle requires OpenEmery's table, road point and response APIs. Existing
-  station OEData counts still take precedence over fleet rows. New command labels
-  are in `strings/OECore_en.xml`.
+- Emergency lighting, sirens, configurable per-unit horn audio and traffic advisors.
+- Destination facing, boarding, crew recall and parking.
+- Compartment inventory, generator controls and an aimable light mast.
+- A freeplay drill with a smoking training car and optional ignition.
+- Shared helpers, a script synchronization tool and OECore gameplay checks.

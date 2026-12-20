@@ -1,14 +1,17 @@
 # Provenance
 
-The code is new: written to give the same behaviour as the originals named below, without
-copying their text or structure. One line per module.
+OECore is independently written for OpenEmery. The project uses other mods
+as gameplay references. Their script implementations and naming conventions
+do not define the OECore interface.
 
-| Module | Replaces (originals read) |
+| Area | Gameplay references |
 |---|---|
-| Core utils | from the Králové Hradiště mod: `FOXUTILS` (the unstick command), and the `Xmlutil`, `FoxEquipHelper`, `THHelper`, `FOXCMOBJHelper`, `KHHelper` helpers (day check, random pick, spawn, rotation, "is free" checks, marker searches) |
-| Vehicle commands | Behaviour references listed in [the vehicle spec](core/vehicle/README.md). |
-| Crew and equipment | Behaviour references listed in [the crew spec](core/crew/README.md). |
-| Tables, lights and drill | AUBMP and Fuchsburg vehicle commands, siren states and movement thresholds informed the response logic. OECore uses native events. The Git-ignored playground uses locally supplied AUBMP assets. |
+| Utility commands, crew, equipment and vehicles | Králové Hradiště |
+| Emergency response, vehicle controls and equipment handling | AUBMP and Fuchsburg |
 
-Contributions are accepted only under MIT-0, and only as your own writing: no copied code,
-comments or texts from other mods or the game.
+The local playground uses models, icons, animations and sounds from the
+user's AUBMP installation. The generated vehicle and local mod are excluded
+from Git. The MIT-0 licence covers OECore's own work.
+
+Contribute only your own writing under MIT-0. Keep third-party scripts, text
+and assets out of the repository.

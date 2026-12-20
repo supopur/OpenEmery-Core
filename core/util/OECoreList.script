@@ -4,7 +4,7 @@
 // >>> OECore helper: util/OECoreList
 // OECore (MIT-0). Do not edit this copy; see core/util.
 // A named list of objects for the whole game, backed by OETags under
-// "core.list.<list>". Replaces marker commands and GetGameObjects scans.
+// "core.list.<list>".
 // Deleted objects leave the list by themselves. Add and Remove write: do not
 // call them in CheckPossible or CheckTarget. A list name is short, such as
 // "stations" (no commas or leading/trailing spaces).

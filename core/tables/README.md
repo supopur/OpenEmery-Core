@@ -1,30 +1,38 @@
 # Configuration tables
 
-Copy [the example](../../tests/testmod/Config/oetables.toml) to `Config/oetables.toml` in your mod.
-Restart freeplay after editing. No script regeneration is needed for TOML changes.
+Copy [the example](../../tests/testmod/Config/oetables.toml) into your mod as
+`Config/oetables.toml`. Restart freeplay after editing. Each row has an `id`
+unique within its table. Higher-priority mods replace the entire row with the
+same ID. Prototype paths must match the vehicle's script path exactly.
 
-Each row has a unique string `id` within its table. Higher-priority mods replace the
-entire row with the same ID. Prototype paths must match the vehicle's script path exactly.
-
-| Table | ID | Other fields |
+| Table | ID | Settings |
 |---|---|---|
-| `stations` | Map marker name | Optional fallback `x`, `y`, `z` for the nearest road. |
-| `fleet` | Unique vehicle name | `station`, `vehicle` prototype, optional `spawn` map marker (legacy actor fallback), `crew` and optional first-seat `machinist` prototypes, integer `seats` and initial `alarmed` state |
-| `vehicles` | Vehicle prototype | `blue` initial switch, `siren` sample path, [response settings](../lights/README.md), `mast` prototype, `upgrade` prototype, integer `cost` and suit counts |
-| `equipment` | Unique inventory row | `vehicle` prototype, `item` such as `extinguisher` or `firehose`, integer `count` |
-| `outfits` | Suit name | `prototype`, optional numeric `fire` resistance |
+| `stations` | Station name | Use a matching map marker. To explicitly allow road placement, set `nearest_road = true` and supply `x`, `y`, `z`. |
+| `fleet` | Unit name | `station`, `vehicle`, optional `spawn` marker, `crew`, optional first-seat `pump_operator`, `seats`, `alarmed`, `horn` and `horn_interrupts`. |
+| `vehicles` | Prototype path | [Response settings](../lights/README.md), hardware bindings, suit counts, optional `divider` and `upgrade` prototypes and upgrade `cost`. |
+| `equipment` | Inventory row name | `vehicle`, `item` and integer `count`. |
+| `outfits` | Suit name | `prototype` and optional numeric `fire` resistance. |
 
-Suit keys are `scba`, `csa`, `csa2`, `heat`, `chainsaw`, `wetsuit`, `infection` and `forensics`.
-The [playground](../../tests/playground/oetables.toml) uses native position markers.
-Set `generator_marker` to the marker name for the generator, `generator_anyone` to
-allow other crew to operate it, `compartment_menu` to show manual controls, and
-`close_on_move` to close shutters on departure (false blocks movement until closed).
-Each item in [marker equipment](../../tests/playground/OECore_HLF_1.oeproto.oemarkers.toml) overrides
-its equipment table row. For other items use one equipment row per vehicle and item. A positive count grants the matching
-`core.equip.has.<item>` tag. The prototype must also support that equipment.
+A fleet row uses its station marker unless `spawn` names a different one.
+A missing explicit unit marker logs a warning and skips the unit. The
+[playground](../../tests/playground/oetables.toml) shows a complete example.
 
-Freeplay calls `OECoreFleet::Spawn(station, position, player)` directly.
-For a station controller run `Game::ExecuteCommand("OECoreStart", controller, controller)` once per station.
-The controller's name or `core.start.station` selects the fleet. Without a named
-spawn, the script uses `core.start.position` or the controller position.
-The older `core.start.count` and indexed OEData keys take precedence when set.
+## Hardware
+
+- `compartment_menu` enables the shutter panel. `close_on_move` closes open
+  shutters on departure. Set it to false to require manual closure.
+- `generator_marker` identifies where the operator stands.
+  `generator_animation` names the optional moving part. `generator_anyone`
+  allows other crew to operate the generator.
+- `mast_child` selects the stowed attachment and `mast` supplies the deployed
+  prototype. Attachment names match the model in the editor.
+
+## Inventory
+
+[Marker equipment](../../tests/playground/OECore_HLF_1.oeproto.oemarkers.toml)
+sets the capacity and location of an item. Use an equipment row for an item
+without a marker. The vehicle prototype must support the equipment.
+
+Suit counts default to zero. Use `scba`, `chemical_suit`,
+`alternate_chemical_suit`, `heat`, `chainsaw`, `wetsuit`, `infection` and
+`forensics`. The outfit ID `turnout` selects ordinary protective clothing.

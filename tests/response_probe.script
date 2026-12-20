@@ -1,6 +1,20 @@
 // SPDX-License-Identifier: MIT-0
+void RecordDeparture(GameObject* v, int sub, int user)
+{
+    System::Log("EVENT response started");
+}
+
+void RecordArrival(GameObject* v, int sub, int user)
+{
+    System::Log("EVENT on scene");
+}
+
 void ResponseProbe(GameObject* v, int timer, int user)
 {
+    if (OEData::AddInt(v, "probe.tick", 1) == 1) {
+        OEEvent::Subscribe("OECoreResponseStarted", "RecordDeparture", v);
+        OEEvent::Subscribe("OECoreOnScene", "RecordArrival", v);
+    }
     int sound = OEData::GetInt(v, "core.siren", 0);
     System::Log("RESPONSE auto=%i blue=%i sound=%i head=%i", OEData::GetBool(v, "core.auto", false), v->IsBlueLightEnabled(), Audio::IsPlaying(sound), OEData::GetBool(v, "core.headlights", false));
     System::Log("DRIVING active=%i scene=%i hazards=%i speed=%f", OEData::GetBool(v, "core.drive.active", false), v->IsSpecialLightEnabled(), v->GetBlinkerStatus() == BLT_BOTH, v->GetSpeed());

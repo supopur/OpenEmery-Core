@@ -1,11 +1,7 @@
 // OECore vehicle/OECoreChangeOutfit (do not edit)
 // SPDX-License-Identifier: MIT-0
 //
-// Crew outfit changes (SCBA, CSA, CSA2, heat, chainsaw, wetsuit, infection,
-// forensics, turnout) and in-vehicle SCBA equipping.
-// Replaces VCmdChange.script (PushChangePA, PushChangeCSA, PushChangeCSA2,
-// ChangeHupf, ChangeKDD, ChangeISA, DummyChange, PERSON_ANI, PA_BLOCK,
-// MIT_PA, OHNE_PA, PCmd_AGT, FOXSwitchWater, RESETAGT).
+// Crew outfits and breathing apparatus.
 
 // >>> OECore helper: config/OECoreConfig
 // OECore settings (MIT-0). Edit config/OECoreConfig.script, not this copy.
@@ -205,8 +201,7 @@ public:
 // requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck, util/OECorePlayer
 // OECore (MIT-0). Do not edit this copy; see core/crew.
 // Per-person carried equipment state, per-player menu tabs, and vehicle stock
-// backed by OEData, OETags, and OEQuery. Replaces FOXEquipBlock, FOXHabe*,
-// UserData vehicle-ID links, and global tab variables.
+// backed by OEData, OETags, and OEQuery.
 class OECoreEquip
 {
 public:
@@ -363,12 +358,9 @@ public:
         return OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
     }
 
-    static int Capacity(GameObject* v, const char* suit, int fallback)
+    static int SuitCapacity(GameObject* v, const char* suit)
     {
-        char key[128];
-        snprintf(key, 128, "core.vehicle.cap.%s", suit);
-        int n = OEConfig::RowInt("vehicles", VehicleRow(v), suit, fallback);
-        return OEData::GetInt(v, key, n);
+        return OEConfig::RowInt("vehicles", VehicleRow(v), suit, 0);
     }
 
     static void Inventory(GameObject* v)
@@ -404,7 +396,7 @@ public:
 class OECoreLights
 {
 public:
-    static bool Available(GameObject* v)
+    static bool IsAlarmed(GameObject* v)
     {
         return v != NULL && v->IsValid() && OEData::GetBool(v, "core.vehicle.alarmed", false);
     }
@@ -601,7 +593,7 @@ public:
         veh.AssignCommand("OECoreBlueLights");
         veh.AssignCommand("OECoreSiren");
         veh.AssignCommand("OECoreHazard");
-        veh.AssignCommand("OECoreAutoSiren");
+        veh.AssignCommand("OECoreAutomaticResponse");
         veh.AssignCommand("OECoreHeadlights");
         veh.AssignCommand("OECoreSceneLights");
         if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
@@ -610,7 +602,8 @@ public:
         if (OEConfig::RowBool("vehicles", row, "compartment_menu", false))
             veh.AssignCommand("OECoreCompartments");
         const char* mast = OEConfig::RowString("vehicles", row, "mast", "");
-        if (mast[0] != 0) veh.AssignCommand("OECoreMast");
+        const char* child = OEConfig::RowString("vehicles", row, "mast_child", "");
+        if (mast[0] != 0 && child[0] != 0 && veh.HasChild(child)) veh.AssignCommand("OECoreMast");
         veh.AssignCommand("OECoreMount");
         veh.AssignCommand("OECoreDismount");
         const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");
@@ -651,16 +644,13 @@ void OECoreOutfitOnComplete(GameObject* Owner, int Timer, int User)
 
     char suit[64];
     snprintf(suit, 64, "%s", OEData::GetString(Owner, "core.vehicle.pending_suit", ""));
-    GameObject* veh = OEData::GetObject(Owner, "core.vehicle.pending_veh");
+    GameObject* veh = OEData::GetObject(Owner, "core.vehicle.pending_vehicle");
     OEData::Remove(Owner, "core.vehicle.pending_suit");
-    OEData::Remove(Owner, "core.vehicle.pending_veh");
+    OEData::Remove(Owner, "core.vehicle.pending_vehicle");
 
     if (veh != NULL && veh->IsValid() && suit[0] != 0) {
-        char protoKey[128];
-        snprintf(protoKey, 128, "core.vehicle.outfit_proto.%s", suit);
         int row = OEConfig::FindRow("outfits", suit);
-        const char* configured = OEConfig::RowString("outfits", row, "prototype", "");
-        const char* proto = OEData::GetString(veh, protoKey, configured);
+        const char* proto = OEConfig::RowString("outfits", row, "prototype", "");
         if (proto[0] != 0) OECorePrototype::Swap(Owner, proto);
         float resistance = OEConfig::RowFloat("outfits", row, "fire", -1.0f);
         if (resistance >= 0.0f) p.SetResistance(INJUREREASON_FIRE, resistance);
@@ -724,7 +714,7 @@ public:
         if (StrCompare(suit, "turnout") == 0) {
             const char* prev = OEData::GetString(caller, "core.vehicle.outfit", "");
             if (prev[0] != 0 && StrCompare(prev, "turnout") != 0) {
-                OECoreVehicle::ReturnStock(veh, prev, OECoreTables::Capacity(veh, prev, 4));
+                OECoreVehicle::ReturnStock(veh, prev, OECoreTables::SuitCapacity(veh, prev));
             }
         } else if (!OECoreVehicle::TakeStock(veh, suit)) {
             OECoreText::Ticker(caller, "core.equip.no_stock");
@@ -733,7 +723,7 @@ public:
 
         OECoreEquip::SetBusy(caller, true);
         OEData::SetString(caller, "core.vehicle.pending_suit", suit);
-        OEData::SetObject(caller, "core.vehicle.pending_veh", veh);
+        OEData::SetObject(caller, "core.vehicle.pending_vehicle", veh);
 
         Vehicle v(veh);
         if (v.IsValid()) v.PlayAnimOpenDoor(DAT_EQUIPMENT, 1.0f, NULL);
@@ -749,7 +739,7 @@ object OECoreChangeSCBA : CommandScript
 {
     OECoreChangeSCBA()
     {
-        SetIcon("change_pa");
+        SetIcon("oecore_breathing_apparatus");
         SetCursor("aim");
         SetPossibleCallers(ACTOR_PERSON);
         SetValidTargets(ACTOR_VEHICLE);
@@ -767,11 +757,11 @@ object OECoreChangeSCBA : CommandScript
     }
 };
 
-object OECoreChangeCSA : CommandScript
+object OECoreChangeChemicalSuit : CommandScript
 {
-    OECoreChangeCSA()
+    OECoreChangeChemicalSuit()
     {
-        SetIcon("change_csa");
+        SetIcon("oecore_chemical_suit");
         SetCursor("aim");
         SetPossibleCallers(ACTOR_PERSON);
         SetValidTargets(ACTOR_VEHICLE);
@@ -780,20 +770,20 @@ object OECoreChangeCSA : CommandScript
     bool CheckPossible(GameObject* Caller) { return OECoreOutfitFlow::CanChangeOnFoot(Caller); }
     bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
     {
-        return OECoreOutfitFlow::CheckVehicleTarget(Caller, Target, "csa", false);
+        return OECoreOutfitFlow::CheckVehicleTarget(Caller, Target, "chemical_suit", false);
     }
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
-        OECoreOutfitFlow::StartChange(Caller, Target, "csa", "treatinjured2", 12.0f, false);
+        OECoreOutfitFlow::StartChange(Caller, Target, "chemical_suit", "treatinjured2", 12.0f, false);
     }
 };
 
-object OECoreChangeCSA2 : CommandScript
+object OECoreChangeAlternateChemicalSuit : CommandScript
 {
-    OECoreChangeCSA2()
+    OECoreChangeAlternateChemicalSuit()
     {
-        SetIcon("change_csa");
+        SetIcon("oecore_alternate_chemical_suit");
         SetCursor("aim");
         SetPossibleCallers(ACTOR_PERSON);
         SetValidTargets(ACTOR_VEHICLE);
@@ -802,12 +792,12 @@ object OECoreChangeCSA2 : CommandScript
     bool CheckPossible(GameObject* Caller) { return OECoreOutfitFlow::CanChangeOnFoot(Caller); }
     bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
     {
-        return OECoreOutfitFlow::CheckVehicleTarget(Caller, Target, "csa2", false);
+        return OECoreOutfitFlow::CheckVehicleTarget(Caller, Target, "alternate_chemical_suit", false);
     }
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
-        OECoreOutfitFlow::StartChange(Caller, Target, "csa2", "treatinjured2", 12.0f, false);
+        OECoreOutfitFlow::StartChange(Caller, Target, "alternate_chemical_suit", "treatinjured2", 12.0f, false);
     }
 };
 
@@ -815,7 +805,7 @@ object OECoreChangeTurnout : CommandScript
 {
     OECoreChangeTurnout()
     {
-        SetIcon("change_hupf");
+        SetIcon("oecore_turnout");
         SetCursor("aim");
         SetPossibleCallers(ACTOR_PERSON);
         SetValidTargets(ACTOR_VEHICLE);
@@ -843,7 +833,7 @@ object OECoreChangeHeat : CommandScript
 {
     OECoreChangeHeat()
     {
-        SetIcon("change_heat");
+        SetIcon("oecore_heat_protection");
         SetCursor("aim");
         SetPossibleCallers(ACTOR_PERSON);
         SetValidTargets(ACTOR_VEHICLE);
@@ -865,7 +855,7 @@ object OECoreChangeChainsaw : CommandScript
 {
     OECoreChangeChainsaw()
     {
-        SetIcon("change_chainsaw");
+        SetIcon("oecore_chainsaw_protection");
         SetCursor("aim");
         SetPossibleCallers(ACTOR_PERSON);
         SetValidTargets(ACTOR_VEHICLE);
@@ -887,7 +877,7 @@ object OECoreChangeWetsuit : CommandScript
 {
     OECoreChangeWetsuit()
     {
-        SetIcon("change_wetsuit");
+        SetIcon("oecore_wetsuit");
         SetRestrictions(RESTRICT_SELFEXECUTE);
         SetPossibleCallers(ACTOR_PERSON);
     }
@@ -908,7 +898,7 @@ object OECoreChangeInfection : CommandScript
 {
     OECoreChangeInfection()
     {
-        SetIcon("change_isa");
+        SetIcon("oecore_infection_protection");
         SetRestrictions(RESTRICT_SELFEXECUTE);
         SetPossibleCallers(ACTOR_PERSON);
     }
@@ -929,7 +919,7 @@ object OECoreChangeForensics : CommandScript
 {
     OECoreChangeForensics()
     {
-        SetIcon("change_kdd");
+        SetIcon("oecore_forensics");
         SetRestrictions(RESTRICT_SELFEXECUTE);
         SetPossibleCallers(ACTOR_PERSON);
     }
@@ -950,7 +940,7 @@ object OECoreInVehicleSCBA : CommandScript
 {
     OECoreInVehicleSCBA()
     {
-        SetIcon("change_pa");
+        SetIcon("oecore_breathing_apparatus");
         SetRestrictions(RESTRICT_SELFEXECUTE);
         SetPossibleCallers(ACTOR_VEHICLE);
     }
@@ -987,7 +977,8 @@ object OECoreInVehicleSCBA : CommandScript
 
         PersonList passengers = v.GetPassengers();
         int converted = 0;
-        const char* scbaProto = OEData::GetString(&v, "core.vehicle.outfit_proto.scba", "");
+        int row = OEConfig::FindRow("outfits", "scba");
+        const char* scbaProto = OEConfig::RowString("outfits", row, "prototype", "");
         for (int i = 0; i < passengers.GetNumPersons() && converted < 2; i++) {
             Person p = passengers.GetPerson(i);
             if (!p.IsValid()) continue;
@@ -997,6 +988,7 @@ object OECoreInVehicleSCBA : CommandScript
             OEData::SetString(&p, "core.vehicle.outfit", "scba");
             converted++;
         }
+        if (converted < 2) OECoreVehicle::SetStock(&v, "scba", OECoreVehicle::Stock(&v, "scba") + 2 - converted);
     }
 };
 
@@ -1015,13 +1007,13 @@ object OECoreResetSuitStock : CommandScript
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
         if (Caller == NULL || !Caller->IsValid()) return;
-        OECoreVehicle::SetStock(Caller, "scba", OECoreTables::Capacity(Caller, "scba", 4));
-        OECoreVehicle::SetStock(Caller, "csa", OECoreTables::Capacity(Caller, "csa", 0));
-        OECoreVehicle::SetStock(Caller, "csa2", OECoreTables::Capacity(Caller, "csa2", 0));
-        OECoreVehicle::SetStock(Caller, "heat", OECoreTables::Capacity(Caller, "heat", 0));
-        OECoreVehicle::SetStock(Caller, "chainsaw", OECoreTables::Capacity(Caller, "chainsaw", 0));
-        OECoreVehicle::SetStock(Caller, "wetsuit", OECoreTables::Capacity(Caller, "wetsuit", 0));
-        OECoreVehicle::SetStock(Caller, "infection", OECoreTables::Capacity(Caller, "infection", 0));
-        OECoreVehicle::SetStock(Caller, "forensics", OECoreTables::Capacity(Caller, "forensics", 0));
+        OECoreVehicle::SetStock(Caller, "scba", OECoreTables::SuitCapacity(Caller, "scba"));
+        OECoreVehicle::SetStock(Caller, "chemical_suit", OECoreTables::SuitCapacity(Caller, "chemical_suit"));
+        OECoreVehicle::SetStock(Caller, "alternate_chemical_suit", OECoreTables::SuitCapacity(Caller, "alternate_chemical_suit"));
+        OECoreVehicle::SetStock(Caller, "heat", OECoreTables::SuitCapacity(Caller, "heat"));
+        OECoreVehicle::SetStock(Caller, "chainsaw", OECoreTables::SuitCapacity(Caller, "chainsaw"));
+        OECoreVehicle::SetStock(Caller, "wetsuit", OECoreTables::SuitCapacity(Caller, "wetsuit"));
+        OECoreVehicle::SetStock(Caller, "infection", OECoreTables::SuitCapacity(Caller, "infection"));
+        OECoreVehicle::SetStock(Caller, "forensics", OECoreTables::SuitCapacity(Caller, "forensics"));
     }
 };

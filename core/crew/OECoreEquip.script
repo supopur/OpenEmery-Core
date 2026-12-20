@@ -5,8 +5,7 @@
 // requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck, util/OECorePlayer
 // OECore (MIT-0). Do not edit this copy; see core/crew.
 // Per-person carried equipment state, per-player menu tabs, and vehicle stock
-// backed by OEData, OETags, and OEQuery. Replaces FOXEquipBlock, FOXHabe*,
-// UserData vehicle-ID links, and global tab variables.
+// backed by OEData, OETags, and OEQuery.
 class OECoreEquip
 {
 public:

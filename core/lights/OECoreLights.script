@@ -4,7 +4,7 @@
 class OECoreLights
 {
 public:
-    static bool Available(GameObject* v)
+    static bool IsAlarmed(GameObject* v)
     {
         return v != NULL && v->IsValid() && OEData::GetBool(v, "core.vehicle.alarmed", false);
     }

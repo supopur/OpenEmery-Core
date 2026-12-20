@@ -65,7 +65,7 @@ object OECoreCompartments : CommandScript
 {
     OECoreCompartments()
     {
-        SetIcon("fahrzeug_kontrollieren");
+        SetIcon("oecore_compartments");
         SetPossibleCallers(ACTOR_VEHICLE);
         SetRestrictions(RESTRICT_SELFEXECUTE);
         SetDeselectCaller(false);

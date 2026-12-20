@@ -10,16 +10,16 @@ void MarkerClosed(GameObject* v, int sub, int user)
 void MarkerProbe(GameObject* v, int timer, int user)
 {
     int tick = OEData::AddInt(v, "probe.tick", 1);
+    int generatorBay = OEMarkers::Find(v, "RightFront");
     if (tick == 1) {
-        int g2 = OEMarkers::Find(v, "G2");
-        Vector offset = OEMarkers::Position(v, g2) - v->GetPosition();
-        Vector forward = OEMarkers::Forward(v, g2);
+        Vector offset = OEMarkers::Position(v, generatorBay) - v->GetPosition();
+        Vector forward = OEMarkers::Forward(v, generatorBay);
         Vector home = OEData::GetVector(v, "core.station.facing");
         if (offset.x > 86.0f && offset.x < 87.0f && offset.y < -23.0f && offset.y > -24.0f &&
             forward.x < -0.99f && home.y > 0.99f) System::Log("ROTATED marker and home");
         OEEvent::Subscribe("AnimationInterrupted", "MarkerMotion", v);
         OEEvent::Subscribe("DoorClosed", "MarkerClosed", v);
-        OEAnimation::Play(v, "G_2", true, 2.0f);
+        OEAnimation::Play(v, OEMarkers::Door(v, generatorBay), true, 2.0f);
     }
-    if (tick == 2) OEAnimation::Play(v, "G_2", false, 2.0f);
+    if (tick == 2) OEAnimation::Play(v, OEMarkers::Door(v, generatorBay), false, 2.0f);
 }

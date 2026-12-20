@@ -100,7 +100,7 @@ public:
         veh.AssignCommand("OECoreBlueLights");
         veh.AssignCommand("OECoreSiren");
         veh.AssignCommand("OECoreHazard");
-        veh.AssignCommand("OECoreAutoSiren");
+        veh.AssignCommand("OECoreAutomaticResponse");
         veh.AssignCommand("OECoreHeadlights");
         veh.AssignCommand("OECoreSceneLights");
         if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
@@ -109,7 +109,8 @@ public:
         if (OEConfig::RowBool("vehicles", row, "compartment_menu", false))
             veh.AssignCommand("OECoreCompartments");
         const char* mast = OEConfig::RowString("vehicles", row, "mast", "");
-        if (mast[0] != 0) veh.AssignCommand("OECoreMast");
+        const char* child = OEConfig::RowString("vehicles", row, "mast_child", "");
+        if (mast[0] != 0 && child[0] != 0 && veh.HasChild(child)) veh.AssignCommand("OECoreMast");
         veh.AssignCommand("OECoreMount");
         veh.AssignCommand("OECoreDismount");
         const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");

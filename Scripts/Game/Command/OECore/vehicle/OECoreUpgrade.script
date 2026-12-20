@@ -3,7 +3,6 @@
 //
 // Upgrades an un-alarmed vehicle at base to its next configured variant,
 // checking funds before spawning and copying OEData/OETags state.
-// Replaces VCmdUpgrade.script.
 
 // >>> OECore helper: config/OECoreConfig
 // OECore settings (MIT-0). Edit config/OECoreConfig.script, not this copy.
@@ -247,12 +246,9 @@ public:
         return OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
     }
 
-    static int Capacity(GameObject* v, const char* suit, int fallback)
+    static int SuitCapacity(GameObject* v, const char* suit)
     {
-        char key[128];
-        snprintf(key, 128, "core.vehicle.cap.%s", suit);
-        int n = OEConfig::RowInt("vehicles", VehicleRow(v), suit, fallback);
-        return OEData::GetInt(v, key, n);
+        return OEConfig::RowInt("vehicles", VehicleRow(v), suit, 0);
     }
 
     static void Inventory(GameObject* v)
@@ -288,7 +284,7 @@ public:
 class OECoreLights
 {
 public:
-    static bool Available(GameObject* v)
+    static bool IsAlarmed(GameObject* v)
     {
         return v != NULL && v->IsValid() && OEData::GetBool(v, "core.vehicle.alarmed", false);
     }
@@ -485,7 +481,7 @@ public:
         veh.AssignCommand("OECoreBlueLights");
         veh.AssignCommand("OECoreSiren");
         veh.AssignCommand("OECoreHazard");
-        veh.AssignCommand("OECoreAutoSiren");
+        veh.AssignCommand("OECoreAutomaticResponse");
         veh.AssignCommand("OECoreHeadlights");
         veh.AssignCommand("OECoreSceneLights");
         if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
@@ -494,7 +490,8 @@ public:
         if (OEConfig::RowBool("vehicles", row, "compartment_menu", false))
             veh.AssignCommand("OECoreCompartments");
         const char* mast = OEConfig::RowString("vehicles", row, "mast", "");
-        if (mast[0] != 0) veh.AssignCommand("OECoreMast");
+        const char* child = OEConfig::RowString("vehicles", row, "mast_child", "");
+        if (mast[0] != 0 && child[0] != 0 && veh.HasChild(child)) veh.AssignCommand("OECoreMast");
         veh.AssignCommand("OECoreMount");
         veh.AssignCommand("OECoreDismount");
         const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");
@@ -544,7 +541,7 @@ object OECoreUpgrade : CommandScript
         if (v.GetNumPassengers() > 0) return false;
         int row = OECoreTables::VehicleRow(Caller);
         const char* target = OEConfig::RowString("vehicles", row, "upgrade", "");
-        return OEData::Has(Caller, "core.upgrade.target") || target[0] != 0;
+        return target[0] != 0;
     }
 
     bool CheckTarget(GameObject* Caller, Actor* Target, int childID) { return OECoreCheck::IsSelf(Caller, Target); }
@@ -556,11 +553,8 @@ object OECoreUpgrade : CommandScript
         if (!CheckPossible(Caller)) return;
         int row = OECoreTables::VehicleRow(Caller);
         const char* target = OEConfig::RowString("vehicles", row, "upgrade", "");
-        char targetProto[256];
-        snprintf(targetProto, 256, "%s", OEData::GetString(Caller, "core.upgrade.target", target));
-        if (targetProto[0] == 0) return;
-
-        int cost = OEData::GetInt(Caller, "core.upgrade.cost", OEConfig::RowInt("vehicles", row, "cost", 0));
+        if (target[0] == 0) return;
+        int cost = OEConfig::RowInt("vehicles", row, "cost", 0);
         int money = Mission::GetMoneyLeft();
         if (cost > 0 && money < cost) {
             OECoreText::Ticker(Caller, "core.vehicle.no_funds");
@@ -568,7 +562,7 @@ object OECoreUpgrade : CommandScript
         }
         if (cost > 0) Mission::SetMoney(money - cost);
 
-        Vehicle nv = OECoreSpawn::NewVehicle(targetProto, Caller->GetName(), Caller->GetPosition(),
+        Vehicle nv = OECoreSpawn::NewVehicle(target, Caller->GetName(), Caller->GetPosition(),
                                               OECoreConfig::SpawnRadius());
         if (!nv.IsValid()) {
             if (cost > 0) Mission::SetMoney(money);
@@ -584,6 +578,8 @@ object OECoreUpgrade : CommandScript
         if (OEData::Has(Caller, "core.station.position")) {
             OEData::SetVector(&nv, "core.station.position", OEData::GetVector(Caller, "core.station.position"));
             OEData::SetInt(&nv, "core.station.crew", OEData::GetInt(Caller, "core.station.crew", 0));
+            OEData::SetVector(&nv, "core.station.facing", OEData::GetVector(Caller, "core.station.facing"));
+            nv.AssignCommand("OECoreDrive");
             nv.AssignCommand("OECoreReturn");
         }
         OECoreVehicle::SetAlarmed(&nv, OECoreVehicle::IsAlarmed(Caller));
@@ -595,8 +591,8 @@ object OECoreUpgrade : CommandScript
             OEData::SetBool(&nv, "core.vehicle.unlimited_stock", true);
         }
         CopyStock(Caller, &nv, "scba");
-        CopyStock(Caller, &nv, "csa");
-        CopyStock(Caller, &nv, "csa2");
+        CopyStock(Caller, &nv, "chemical_suit");
+        CopyStock(Caller, &nv, "alternate_chemical_suit");
         CopyStock(Caller, &nv, "heat");
         CopyStock(Caller, &nv, "chainsaw");
         CopyStock(Caller, &nv, "wetsuit");
@@ -616,7 +612,6 @@ object OECoreUpgrade : CommandScript
 
         OECoreLights::Stop(Caller);
         OECoreLights::Reset(&nv, Caller->IsBlueLightEnabled());
-        if (nv.HasChild("LM")) nv.AssignCommand("OECoreMast");
 
         Caller->PushActionDeleteOwner(ACTION_NEWLIST);
 

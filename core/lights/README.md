@@ -1,14 +1,14 @@
 # Emergency response
 
 The [playground profile](../../tests/playground/oetables.toml) starts the HLF alarmed
-with automatic mode enabled. OECoreStart installs OECoreDrive on configured vehicles.
+with automatic mode enabled. The fleet assigns `OECoreDrive` to each unit.
 At least one passenger is required. The driver qualification system is deferred.
 
 | Control | Effect |
 |---|---|
 | Blue lights | Enables headlights and emergency speed. Switching off ends audio and restores civilian speed, leaving headlights unchanged. |
 | Siren | Plays the configured attached loop and enables blue lights. Manual playback can be started while stationary. |
-| Automatic | Sets the policy for the next order. The icon shows the action available. |
+| Automatic (`OECoreAutomaticResponse`) | Sets the policy for the next order. The icon shows the action available. |
 | Headlights, hazards, scene | Independent controls. Driving clears hazards and scene lighting. |
 | Right Ctrl + move | Suppresses automatic response for this order and switches off emergency lights and audio. |
 
@@ -17,8 +17,9 @@ moves longer than `response_distance` (800) use `emergency_speed` (6.5), while
 shorter moves use `short_speed` (3). Manual mode uses `civilian_speed` (5).
 The siren stops within `approach_distance` (400). Arrival or interruption releases
 lights activated by the order. Manually enabled blue lights stay on.
-OECoreRadioStatus carries 3 on automatic departure and 4 or 2 on successful arrival
-without patients, depending on alarm state.
+An automatic emergency departure raises `OECoreResponseStarted`. Successful
+arrival without patients raises `OECoreOnScene` for an alarmed unit or
+`OECoreDriveCompleted` otherwise.
 
 The engine handles beacons and civilian yielding. Set `yield_traffic = false` on a
 vehicle to disable yielding for it. A native ResponseBlocked event triggers one

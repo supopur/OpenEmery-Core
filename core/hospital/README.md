@@ -1,12 +1,12 @@
-# Hospital and beds (stub, no code yet)
+# Hospital capacity
 
-**Purpose:** hospitals with wards and bed counts, choosing a hospital for a transported
-patient, transfer when full, the bed display.
+## Planned work
 
-**Planned public surface:** functions `Hospital::Beds`, `Reserve`, `Release`, `Choose`; event
-`core.beds_changed`; hospitals and capacities from the config table. No player limit.
+Track hospital wards, available beds and patient reservations. Reserve a bed
+when a crew chooses a destination. Release it if the trip is cancelled or the
+patient transfers elsewhere.
 
-**Waits for:** **E6** (events); an HUD API for a good display. E2 is built.
+## Available today
 
-**Replaces in KH:** `VCmdHospital`, `FOXKHDisplay`, `PCmdStretcher`, `GetPatient`, `Sichtung`,
-`heal`, `Evacuate`.
+The hospital display should refresh when capacity changes. A full ward should
+show which other hospitals can accept the patient.

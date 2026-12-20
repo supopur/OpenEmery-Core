@@ -9,12 +9,9 @@ public:
         return OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
     }
 
-    static int Capacity(GameObject* v, const char* suit, int fallback)
+    static int SuitCapacity(GameObject* v, const char* suit)
     {
-        char key[128];
-        snprintf(key, 128, "core.vehicle.cap.%s", suit);
-        int n = OEConfig::RowInt("vehicles", VehicleRow(v), suit, fallback);
-        return OEData::GetInt(v, key, n);
+        return OEConfig::RowInt("vehicles", VehicleRow(v), suit, 0);
     }
 
     static void Inventory(GameObject* v)

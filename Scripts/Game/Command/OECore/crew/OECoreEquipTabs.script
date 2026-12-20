@@ -1,7 +1,7 @@
 // OECore crew/OECoreEquipTabs (do not edit)
 // SPDX-License-Identifier: MIT-0
 //
-// Commands OECoreEquipTab1..3: per-player equipment menu tabs (Fire/Water,
+// Per-player equipment menus (Fire/Water,
 // Technical Rescue, Special/Hazmat/Medical). Holding Left Ctrl closes the menu.
 
 // >>> OECore helper: config/OECoreConfig
@@ -120,8 +120,7 @@ public:
 // requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck, util/OECorePlayer
 // OECore (MIT-0). Do not edit this copy; see core/crew.
 // Per-person carried equipment state, per-player menu tabs, and vehicle stock
-// backed by OEData, OETags, and OEQuery. Replaces FOXEquipBlock, FOXHabe*,
-// UserData vehicle-ID links, and global tab variables.
+// backed by OEData, OETags, and OEQuery.
 class OECoreEquip
 {
 public:
@@ -269,9 +268,9 @@ public:
 };
 // <<< OECore helper: crew/OECoreEquip
 
-object OECoreEquipTab1 : CommandScript
+object OECoreFireEquipment : CommandScript
 {
-    OECoreEquipTab1()
+    OECoreFireEquipment()
     {
         SetIcon("get");
         SetPriority(-1000);
@@ -293,11 +292,11 @@ object OECoreEquipTab1 : CommandScript
     }
 };
 
-object OECoreEquipTab2 : CommandScript
+object OECoreRescueEquipment : CommandScript
 {
-    OECoreEquipTab2()
+    OECoreRescueEquipment()
     {
-        SetIcon("ICON_EG2");
+        SetIcon("oecore_rescue_equipment");
         SetPriority(-1000);
         SetPossibleCallers(ACTOR_PERSON);
         SetRestrictions(RESTRICT_SELFEXECUTE);
@@ -317,11 +316,11 @@ object OECoreEquipTab2 : CommandScript
     }
 };
 
-object OECoreEquipTab3 : CommandScript
+object OECoreSpecialEquipment : CommandScript
 {
-    OECoreEquipTab3()
+    OECoreSpecialEquipment()
     {
-        SetIcon("ICON_EG3");
+        SetIcon("oecore_special_equipment");
         SetPriority(-1000);
         SetPossibleCallers(ACTOR_PERSON);
         SetRestrictions(RESTRICT_SELFEXECUTE);

@@ -1,9 +1,8 @@
 // OECore vehicle/OECoreMount (do not edit)
 // SPDX-License-Identifier: MIT-0
 //
-// Recalls a vehicle's assigned crew back into the vehicle, lowering any DLK
+// Recalls a vehicle's assigned crew back into the vehicle, lowering the ladder
 // basket first, stowing carried equipment, and detaching firehoses.
-// Replaces VCmdMount.script and Geraet_abbauen.
 
 // >>> OECore helper: config/OECoreConfig
 // OECore settings (MIT-0). Edit config/OECoreConfig.script, not this copy.
@@ -121,8 +120,7 @@ public:
 // requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck, util/OECorePlayer
 // OECore (MIT-0). Do not edit this copy; see core/crew.
 // Per-person carried equipment state, per-player menu tabs, and vehicle stock
-// backed by OEData, OETags, and OEQuery. Replaces FOXEquipBlock, FOXHabe*,
-// UserData vehicle-ID links, and global tab variables.
+// backed by OEData, OETags, and OEQuery.
 class OECoreEquip
 {
 public:
@@ -279,12 +277,9 @@ public:
         return OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
     }
 
-    static int Capacity(GameObject* v, const char* suit, int fallback)
+    static int SuitCapacity(GameObject* v, const char* suit)
     {
-        char key[128];
-        snprintf(key, 128, "core.vehicle.cap.%s", suit);
-        int n = OEConfig::RowInt("vehicles", VehicleRow(v), suit, fallback);
-        return OEData::GetInt(v, key, n);
+        return OEConfig::RowInt("vehicles", VehicleRow(v), suit, 0);
     }
 
     static void Inventory(GameObject* v)
@@ -320,7 +315,7 @@ public:
 class OECoreLights
 {
 public:
-    static bool Available(GameObject* v)
+    static bool IsAlarmed(GameObject* v)
     {
         return v != NULL && v->IsValid() && OEData::GetBool(v, "core.vehicle.alarmed", false);
     }
@@ -517,7 +512,7 @@ public:
         veh.AssignCommand("OECoreBlueLights");
         veh.AssignCommand("OECoreSiren");
         veh.AssignCommand("OECoreHazard");
-        veh.AssignCommand("OECoreAutoSiren");
+        veh.AssignCommand("OECoreAutomaticResponse");
         veh.AssignCommand("OECoreHeadlights");
         veh.AssignCommand("OECoreSceneLights");
         if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
@@ -526,7 +521,8 @@ public:
         if (OEConfig::RowBool("vehicles", row, "compartment_menu", false))
             veh.AssignCommand("OECoreCompartments");
         const char* mast = OEConfig::RowString("vehicles", row, "mast", "");
-        if (mast[0] != 0) veh.AssignCommand("OECoreMast");
+        const char* child = OEConfig::RowString("vehicles", row, "mast_child", "");
+        if (mast[0] != 0 && child[0] != 0 && veh.HasChild(child)) veh.AssignCommand("OECoreMast");
         veh.AssignCommand("OECoreMount");
         veh.AssignCommand("OECoreDismount");
         const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");
@@ -642,7 +638,7 @@ object OECoreMount : CommandScript
 
         GameObjectList crew = OETags::Find("core.vehicle.crew");
 
-        // If this is a DLK with an uplifted ladder, lower basket and deinstall first.
+        // Lower the ladder basket before boarding.
         if (v.GetVehicleType() == VT_FIREFIGHTERS_DLK && v.IsUplifted()) {
             bool inBasket = false;
             for (int i = 0; i < crew.GetNumObjects(); i++) {
@@ -687,7 +683,7 @@ object OECoreMount : CommandScript
             p.ClearActions();
             if (p.GetEquipment() != EQUIP_NONE || p.GetFirehoseID() != 0)
                 p.PushActionRemoveEquipment(ACTION_APPEND);
-            if (stow && OETags::Has(&p, "core.machinist") && !OEData::Has(&v, "core.stow.operator")) {
+            if (stow && OETags::Has(&p, "core.pump_operator") && !OEData::Has(&v, "core.stow.operator")) {
                 OEData::SetObject(&v, "core.stow.operator", &p);
                 p.PushActionExecuteCommand(ACTION_APPEND, "OECoreStowStep", &v, 0, false);
             } else p.PushActionEnterCar(ACTION_APPEND, &v);
@@ -892,7 +888,7 @@ object OECoreParked : CommandScript
 };
 
 // A step resumes on arrival, on generator shutdown, or when the last shutter has closed.
-// Caller is the machinist, or the vehicle itself when nobody is available outside.
+// Caller is the pump operator, or the vehicle itself when nobody is available outside.
 object OECoreStowStep : CommandScript
 {
     void PushActions(GameObject* Caller, Actor* Target, int childID)

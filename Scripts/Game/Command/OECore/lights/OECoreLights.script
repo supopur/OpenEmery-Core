@@ -9,12 +9,9 @@ public:
         return OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
     }
 
-    static int Capacity(GameObject* v, const char* suit, int fallback)
+    static int SuitCapacity(GameObject* v, const char* suit)
     {
-        char key[128];
-        snprintf(key, 128, "core.vehicle.cap.%s", suit);
-        int n = OEConfig::RowInt("vehicles", VehicleRow(v), suit, fallback);
-        return OEData::GetInt(v, key, n);
+        return OEConfig::RowInt("vehicles", VehicleRow(v), suit, 0);
     }
 
     static void Inventory(GameObject* v)
@@ -50,7 +47,7 @@ public:
 class OECoreLights
 {
 public:
-    static bool Available(GameObject* v)
+    static bool IsAlarmed(GameObject* v)
     {
         return v != NULL && v->IsValid() && OEData::GetBool(v, "core.vehicle.alarmed", false);
     }
@@ -159,7 +156,7 @@ object OECoreAdvisor : CommandScript
 
     bool CheckPossible(GameObject* Caller)
     {
-        if (!OECoreLights::Available(Caller)) return false;
+        if (!OECoreLights::IsAlarmed(Caller)) return false;
         int direction = OECoreLights::Advisor(Caller);
         if (direction == 1) SetIcon("links");
         else if (direction == 2) SetIcon("directionalon");
@@ -272,7 +269,7 @@ object OECoreResponse : CommandScript
         OECoreLights::Speed(v, v->IsBlueLightEnabled());
         Vehicle vehicle(v);
         if (user == 1 && vehicle.GetNumTransported() == 0)
-            OEEvent::Raise("OECoreRadioStatus", v, OECoreLights::Available(v) ? 4 : 2);
+            OEEvent::Raise(OECoreLights::IsAlarmed(v) ? "OECoreOnScene" : "OECoreDriveCompleted", v);
     }
 
     void Damaged(GameObject* v, int sub, int user)
@@ -312,7 +309,7 @@ object OECoreResponse : CommandScript
 
     void Blocked(GameObject* v, int sub, int user)
     {
-        if (!OECoreLights::Available(v) || !v->IsBlueLightEnabled()) return;
+        if (!OECoreLights::IsAlarmed(v) || !v->IsBlueLightEnabled()) return;
         if (OEData::Has(v, "core.horn") || OEData::Has(v, "core.siren.burst")) return;
         int row = OECoreTables::VehicleRow(v);
         float seconds = OEConfig::RowFloat("vehicles", row, "attention_seconds", 0.0f);
@@ -455,7 +452,7 @@ object OECoreDrive : CommandScript
             Game::ExecuteCommand("OECoreReturn", Caller, Caller, 1);
         OECoreLights::SetAdvisor(Caller, 0);
         Vector delta = move.Target - Caller->GetPosition();
-        bool automatic = OECoreLights::Available(Caller) && OEData::GetBool(Caller, "core.auto", true);
+        bool automatic = OECoreLights::IsAlarmed(Caller) && OEData::GetBool(Caller, "core.auto", true);
         OECoreLights::Hazard(Caller, false);
         Caller->EnableSpecialLights(false);
         if (Input::RCtrlPressed()) {
@@ -469,7 +466,7 @@ object OECoreDrive : CommandScript
             }
             OECoreLights::Speed(Caller, true);
             OECoreLights::Siren(Caller, true);
-            OEEvent::Raise("OECoreRadioStatus", Caller, 3);
+            OEEvent::Raise("OECoreResponseStarted", Caller);
         } else {
             Caller->SetSpeed(OEConfig::RowFloat("vehicles", row, "short_speed", 3.0f));
         }
@@ -490,7 +487,7 @@ object OECoreBlueLights : CommandScript
 
     bool CheckPossible(GameObject* Caller)
     {
-        if (!(OECoreLights::Available(Caller))) return false;
+        if (!OECoreLights::IsAlarmed(Caller)) return false;
         SetIcon(Caller->IsBlueLightEnabled() ? "lightoff" : "flashinglightson");
         return true;
     }
@@ -517,7 +514,7 @@ object OECoreHazard : CommandScript
 
     bool CheckPossible(GameObject* Caller)
     {
-        if (!(OECoreLights::Available(Caller))) return false;
+        if (!OECoreLights::IsAlarmed(Caller)) return false;
         SetIcon(Caller->GetBlinkerStatus() == BLT_BOTH ? "stop" : "warningon");
         return true;
     }
@@ -544,7 +541,7 @@ object OECoreHeadlights : CommandScript
 
     bool CheckPossible(GameObject* Caller)
     {
-        if (!(OECoreLights::Available(Caller))) return false;
+        if (!OECoreLights::IsAlarmed(Caller)) return false;
         SetIcon(OEData::GetBool(Caller, "core.headlights", false) ? "lightoff" : "lighton");
         return true;
     }
@@ -571,7 +568,7 @@ object OECoreSceneLights : CommandScript
 
     bool CheckPossible(GameObject* Caller)
     {
-        if (!(OECoreLights::Available(Caller))) return false;
+        if (!OECoreLights::IsAlarmed(Caller)) return false;
         SetIcon(Caller->IsSpecialLightEnabled() ? "lightoff" : "floodlight");
         return true;
     }
@@ -598,7 +595,7 @@ object OECoreSiren : CommandScript
 
     bool CheckPossible(GameObject* Caller)
     {
-        if (!(OECoreLights::Available(Caller))) return false;
+        if (!OECoreLights::IsAlarmed(Caller)) return false;
         SetIcon(OECoreLights::IsSirenOn(Caller) ? "stop" : "sirenson");
         return true;
     }
@@ -614,9 +611,9 @@ object OECoreSiren : CommandScript
     }
 };
 
-object OECoreAutoSiren : CommandScript
+object OECoreAutomaticResponse : CommandScript
 {
-    OECoreAutoSiren()
+    OECoreAutomaticResponse()
     {
         SetIcon("autosirenon");
         SetPossibleCallers(ACTOR_VEHICLE);

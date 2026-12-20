@@ -66,7 +66,7 @@ object OECoreGenerator : CommandScript
 {
     OECoreGenerator()
     {
-        SetIcon("GeneratorStarten");
+        SetIcon("oecore_generator");
         SetCursor("install");
         SetPossibleCallers(ACTOR_PERSON);
         SetValidTargets(ACTOR_VEHICLE);
@@ -86,7 +86,7 @@ object OECoreGenerator : CommandScript
         int phase = OEData::GetInt(&v, "core.generator.phase", 0);
         if (phase != 0 && phase != 2) return false;
         int row = OEConfig::FindRow("vehicles", v.GetPrototypeFileName());
-        return OETags::Has(Caller, "core.machinist") || OEConfig::RowBool("vehicles", row, "generator_anyone", false);
+        return OETags::Has(Caller, "core.pump_operator") || OEConfig::RowBool("vehicles", row, "generator_anyone", false);
     }
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
@@ -116,7 +116,7 @@ object OECoreGenerator : CommandScript
         }
         OEData::SetInt(&v, "core.generator.phase", 1);
         OECoreBay::Set(&v, marker, true);
-        OEAnimation::Play(&v, "PU", true, 1.0f);
+        MoveGenerator(&v, true);
         int variant = 1 + OEData::GetGlobalInt("core.generator.variant", 0) % 4;
         OEData::SetGlobalInt("core.generator.variant", variant);
         char path[128];
@@ -127,6 +127,13 @@ object OECoreGenerator : CommandScript
             OEData::SetInt(&v, "core.generator.sound", sound);
         }
         OETimer::After(2.0f, "OECoreGenerator::Started", &v);
+    }
+
+    void MoveGenerator(GameObject* vehicle, bool deploy)
+    {
+        int row = OEConfig::FindRow("vehicles", vehicle->GetPrototypeFileName());
+        const char* part = OEConfig::RowString("vehicles", row, "generator_animation", "");
+        if (part[0] != 0) OEAnimation::Play(vehicle, part, deploy, 1.0f);
     }
 
     void Started(GameObject* v, int timer, int user)
@@ -154,7 +161,7 @@ object OECoreGenerator : CommandScript
         if (sound >= 0) Audio::StopSample(sound);
         OEData::Remove(v, "core.generator.sound");
         OEData::Remove(v, "core.generator.on");
-        OEAnimation::Play(v, "PU", false, 1.0f);
+        MoveGenerator(v, false);
         OETimer::After(1.0f, "OECoreGenerator::Stopped", v);
     }
 

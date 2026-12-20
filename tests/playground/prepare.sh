@@ -24,3 +24,19 @@ cp "$root"/tests/testmod/Scripts/Game/Mission/*.script "$dest/Scripts/Game/Missi
 cp "$root/tests/testmod/Scripts/Game/Command/OECoreDrill.script" "$dest/Scripts/Game/Command/"
 cp -R "$root/Scripts/Game/Command/OECore" "$dest/Scripts/Game/Command/"
 cp "$root/tests/playground/freeplay.oemarkers.toml" "$dest/Maps/"
+
+# Seed the English command icons once so local replacement art survives refreshes.
+python3 - "$root/tests/playground/icons.toml" "$dest/UI/Game/Icons/Commands" <<'PYTHON'
+from pathlib import Path
+import shutil, sys, tomllib
+
+mapping, folder = map(Path, sys.argv[1:])
+files = {p.name.lower(): p for p in folder.iterdir()}
+for icon, source in tomllib.loads(mapping.read_text()).items():
+    for state in ("normal", "over", "mousedown", "disable"):
+        suffix = f"_{state}.dds"
+        original = files.get(source.lower() + suffix)
+        target = folder / (icon + suffix)
+        if original and not target.exists():
+            shutil.copyfile(original, target)
+PYTHON

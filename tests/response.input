@@ -1,11 +1,11 @@
 1 look OECoreEngine 4600
 1 select OECoreEngine
-2 command OECoreAutoSiren
+2 command OECoreAutomaticResponse
 3 command OECoreBlueLights
 4 command OECoreSiren
 5 shot controls.png
 6 command OECoreBlueLights
-7 command OECoreAutoSiren
+7 command OECoreAutomaticResponse
 8 command OECoreHazard
 9 command OECoreSceneLights
 10 right 0.415 0.720

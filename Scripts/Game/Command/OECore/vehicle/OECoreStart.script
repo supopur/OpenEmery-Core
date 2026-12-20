@@ -1,8 +1,7 @@
 // OECore vehicle/OECoreStart (do not edit)
 // SPDX-License-Identifier: MIT-0
 //
-// Fleet startup and debug event-frequency / audio helpers. Replaces VCmdStart.script
-// (VCmdStartInit, DUMMYStartSpawn, SpawnAll, esetzen, estart, estop, eboost, soundDebug).
+// Spawn configured stations and control the incident rate.
 
 // >>> OECore helper: config/OECoreConfig
 // OECore settings (MIT-0). Edit config/OECoreConfig.script, not this copy.
@@ -225,12 +224,9 @@ public:
         return OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
     }
 
-    static int Capacity(GameObject* v, const char* suit, int fallback)
+    static int SuitCapacity(GameObject* v, const char* suit)
     {
-        char key[128];
-        snprintf(key, 128, "core.vehicle.cap.%s", suit);
-        int n = OEConfig::RowInt("vehicles", VehicleRow(v), suit, fallback);
-        return OEData::GetInt(v, key, n);
+        return OEConfig::RowInt("vehicles", VehicleRow(v), suit, 0);
     }
 
     static void Inventory(GameObject* v)
@@ -266,7 +262,7 @@ public:
 class OECoreLights
 {
 public:
-    static bool Available(GameObject* v)
+    static bool IsAlarmed(GameObject* v)
     {
         return v != NULL && v->IsValid() && OEData::GetBool(v, "core.vehicle.alarmed", false);
     }
@@ -463,7 +459,7 @@ public:
         veh.AssignCommand("OECoreBlueLights");
         veh.AssignCommand("OECoreSiren");
         veh.AssignCommand("OECoreHazard");
-        veh.AssignCommand("OECoreAutoSiren");
+        veh.AssignCommand("OECoreAutomaticResponse");
         veh.AssignCommand("OECoreHeadlights");
         veh.AssignCommand("OECoreSceneLights");
         if (OEConfig::RowBool("vehicles", row, "traffic_advisor", false))
@@ -472,7 +468,8 @@ public:
         if (OEConfig::RowBool("vehicles", row, "compartment_menu", false))
             veh.AssignCommand("OECoreCompartments");
         const char* mast = OEConfig::RowString("vehicles", row, "mast", "");
-        if (mast[0] != 0) veh.AssignCommand("OECoreMast");
+        const char* child = OEConfig::RowString("vehicles", row, "mast_child", "");
+        if (mast[0] != 0 && child[0] != 0 && veh.HasChild(child)) veh.AssignCommand("OECoreMast");
         veh.AssignCommand("OECoreMount");
         veh.AssignCommand("OECoreDismount");
         const char* upgrade = OEConfig::RowString("vehicles", row, "upgrade", "");
@@ -510,8 +507,11 @@ public:
 class OECoreFleet
 {
 public:
-    static void Spawn(const char* station, Vector fallback, int player)
+    static void SpawnStation(int row, int player)
     {
+        const char* station = OEConfig::RowString("stations", row, "id", "");
+        if (station[0] == 0) return;
+        bool useRoad = OEConfig::RowBool("stations", row, "nearest_road", false);
         for (int i = 0; i < OEConfig::RowCount("fleet"); i++) {
             if (StrCompare(station, OEConfig::RowString("fleet", i, "station", "")) != 0) continue;
             const char* name = OEConfig::RowString("fleet", i, "id", "");
@@ -519,17 +519,19 @@ public:
             if (proto[0] == 0 || name[0] == 0) continue;
             GameObjectList existing = Game::GetGameObjects(name);
             if (existing.GetNumObjects() > 0) continue;
-            Vector pos = fallback;
-            const char* marker = OEConfig::RowString("fleet", i, "spawn", "");
+            const char* marker = OEConfig::RowString("fleet", i, "spawn", station);
             int point = OEMarkers::Find(NULL, marker);
-            if (point >= 0) pos = OEMarkers::Position(NULL, point);
-            else if (marker[0] != 0) {
-                ActorList points(marker);
-                if (points.GetNumActors() == 0) {
-                    OECoreLog::Warn("spawn", marker);
-                    continue;
-                }
-                pos = points.GetActor(0)->GetPosition();
+            Vector pos;
+            if (point >= 0) {
+                pos = OEMarkers::Position(NULL, point);
+            } else if (useRoad && StrCompare(marker, station) == 0) {
+                float x = OEConfig::RowFloat("stations", row, "x", 0.0f);
+                float y = OEConfig::RowFloat("stations", row, "y", 0.0f);
+                float z = OEConfig::RowFloat("stations", row, "z", 0.0f);
+                pos = OEQuery::NearestRoadPoint(Vector(x, y, z));
+            } else {
+                OECoreLog::Warn("Missing spawn marker", marker);
+                continue;
             }
             Vehicle v = OECoreSpawn::NewVehicle(proto, name, pos, OECoreConfig::SpawnRadius());
             if (!v.IsValid()) continue;
@@ -556,16 +558,16 @@ public:
             for (int j = 0; j < seats && v.GetFreePassengers() > 0 && crew[0] != 0; j++) {
                 char label[128];
                 snprintf(label, 128, "%s_%i", name, j + 1);
-                const char* driver = OEConfig::RowString("fleet", i, "machinist", "");
-                bool machinist = j == 0 && driver[0] != 0;
-                Person p = OECoreSpawn::NewPerson(machinist ? driver : crew, label, pos, OECoreConfig::SpawnRadius());
+                const char* driver = OEConfig::RowString("fleet", i, "pump_operator", "");
+                bool pumpOperator = j == 0 && driver[0] != 0;
+                Person p = OECoreSpawn::NewPerson(pumpOperator ? driver : crew, label, pos, OECoreConfig::SpawnRadius());
                 if (!p.IsValid()) break;
                 p.SetPlayerMP(v.GetPlayerMP());
                 p.SetSelectable(true);
                 p.SetCommandable(true);
                 p.AssignCommand("MoveTo");
-                if (machinist) OETags::Add(&p, "core.machinist");
-                if (machinist || OEConfig::RowBool("vehicles", OECoreTables::VehicleRow(&v), "generator_anyone", false))
+                if (pumpOperator) OETags::Add(&p, "core.pump_operator");
+                if (pumpOperator || OEConfig::RowBool("vehicles", OECoreTables::VehicleRow(&v), "generator_anyone", false))
                     p.AssignCommand("OECoreGenerator");
                 // The native equipment button replaces the command bar while open.
                 p.RemoveCommand("GetFirehose");
@@ -605,74 +607,10 @@ object OECoreStart : CommandScript
     {
         if (Caller == NULL || !Caller->IsValid()) return;
 
-        // Full-map startup: stagger per-station controllers via OETimer instead of
-        // chaining PushActionWait + PushActionDeleteOwner.
-        if (OEData::GetBool(Caller, "core.start.all", false)) {
-            int stationCount = OEData::GetInt(Caller, "core.start.station_count", 0);
-            for (int i = 0; i < stationCount; i++) {
-                char key[128];
-                snprintf(key, 128, "core.start.station.%i", i);
-                GameObject* stationCtrl = OEData::GetObject(Caller, key);
-                if (stationCtrl != NULL && stationCtrl->IsValid()) {
-                    OETimer::After(1.0f * (float)(i + 1), "OECoreStart::OnStationTick", stationCtrl);
-                }
-            }
-            Caller->PushActionDeleteOwner(ACTION_NEWLIST);
-            return;
-        }
-
-        SpawnStationFleet(Caller);
-    }
-
-    void OnStationTick(GameObject* Owner, int Timer, int User)
-    {
-        if (Owner == NULL || !Owner->IsValid()) return;
-        SpawnStationFleet(Owner);
-    }
-
-    void SpawnStationFleet(GameObject* ctrl)
-    {
-        if (ctrl == NULL || !ctrl->IsValid()) return;
-        const char* station = OEData::GetString(ctrl, "core.start.station", ctrl->GetName());
-        if (!OEData::Has(ctrl, "core.start.count")) {
-            Vector pos = ctrl->GetPosition();
-            if (OEData::Has(ctrl, "core.start.position")) pos = OEData::GetVector(ctrl, "core.start.position");
-            OECoreFleet::Spawn(station, pos, ctrl->GetPlayerMP());
-        }
-        int count = OEData::GetInt(ctrl, "core.start.count", 0);
-        int ownerPlayer = ctrl->GetPlayerMP();
-
-        for (int i = 0; i < count; i++) {
-            char protoKey[128];
-            char spawnKey[128];
-            snprintf(protoKey, 128, "core.start.proto.%i", i);
-            snprintf(spawnKey, 128, "core.start.spawn.%i", i);
-
-            const char* proto = OEData::GetString(ctrl, protoKey, "");
-            const char* spawnName = OEData::GetString(ctrl, spawnKey, "");
-            if (proto[0] == 0 || spawnName[0] == 0) continue;
-
-            ActorList actors(spawnName);
-            if (actors.GetNumActors() <= 0) {
-                OECoreLog::Warn("start", spawnName);
-                continue;
-            }
-            Vector pos = actors.GetActor(0)->GetPosition();
-            Vehicle v = OECoreSpawn::NewVehicle(proto, "", pos, OECoreConfig::SpawnRadius());
-            if (!v.IsValid()) continue;
-
-            if (ownerPlayer > 0) v.SetPlayerMP(ownerPlayer);
-            OECoreVehicle::PutInService(&v);
-        }
-
-        GameObjectList dispatchCtrls = OETags::Find("core.dispatch.controller");
-        for (int i = 0; i < dispatchCtrls.GetNumObjects(); i++) {
-            GameObject* dc = dispatchCtrls.GetObject(i);
-            if (dc != NULL && dc->IsValid()) {
-                OEEvent::Raise("OECoreStationReady", dc);
-            }
-        }
-        if (OEData::Has(ctrl, "core.start.count")) ctrl->PushActionDeleteOwner(ACTION_NEWLIST);
+        int player = Caller->GetPlayerMP();
+        for (int i = 0; i < OEConfig::RowCount("stations"); i++)
+            OECoreFleet::SpawnStation(i, player);
+        OEEvent::Raise("OECoreStationReady", Caller);
     }
 };
 
@@ -749,9 +687,9 @@ object OECoreEventFreqBoost : CommandScript
     }
 };
 
-object OECoreSoundDebug : CommandScript
+object OECoreStopResponseAudio : CommandScript
 {
-    OECoreSoundDebug()
+    OECoreStopResponseAudio()
     {
         SetIcon("stop");
         SetRestrictions(RESTRICT_SELFEXECUTE);
@@ -766,8 +704,10 @@ object OECoreSoundDebug : CommandScript
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
-        for (int i = 0; i < 50000; i++) {
-            if (Audio::IsPlaying(i)) Audio::StopSample(i);
+        GameObjectList fleet = OETags::Find("core.vehicle");
+        for (int i = 0; i < fleet.GetNumObjects(); i++) {
+            GameObject* vehicle = fleet.GetObject(i);
+            if (vehicle != NULL && vehicle->IsValid()) OECoreLights::Stop(vehicle);
         }
     }
 };

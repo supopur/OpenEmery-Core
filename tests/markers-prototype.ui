@@ -41,7 +41,7 @@ frames 5
 screenshot after.png
 click vehicle.root
 selected none
-click marker.GR
-selected GR
+click marker.Rear
+selected Rear
 click tool.Lights
 gone markers.add

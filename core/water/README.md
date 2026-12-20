@@ -1,11 +1,12 @@
-# Water, ladder and boat (stub, no code yet)
+# Water supply, ladders and boats
 
-**Purpose:** water supply and pumps, turntable ladder and basket, boats.
+## Planned work
 
-**Planned public surface:** not designed yet. Commands for setting up water supply, operating
-the ladder and launching and steering boats, with their state in `OEData`.
+Connect water sources, pumps and hoses. Track ladder deployment, basket
+occupancy and boat launching separately so each operation can check its own
+crew and equipment requirements.
 
-**Waits for:** **E3**, **E4**, **E5**; planned after the crew and equipment module.
+## Available today
 
-**Replaces in KH:** `Wasserlogik`, `Waterswitch`, `WaterSupplyFreeplay`, `FOXDLK`, `FOXBoat`,
-`ShipAnchor`, `ShipDropWater`, `ShipUpWater`, `TrailerDropShip`.
+The [crew module](../crew/README.md) contains portable pump and standpipe
+commands. [Crew recall](../vehicle/README.md) handles raised ladders.

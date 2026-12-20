@@ -18,6 +18,13 @@ void HardwareProbe(GameObject* v, int timer, int user)
     Vehicle truck(v);
     GameObject* mast = OEData::GetObject(v, "core.mast.obj");
     if (mast != NULL && mast->IsValid()) System::Log("LIGHTS on=%i", mast->IsSpecialLightEnabled());
-    System::Log("BAYS G6=%i", OEAnimation::IsOpen(v, "G_6"));
-    System::Log("HARDWARE tick=%i door=%i moving=%i phase=%i PU=%i mast=%i ready=%i seats=%i", tick, OEAnimation::IsOpen(v,"G_2"), OEAnimation::Moving(v,"G_2"), OEData::GetInt(v,"core.generator.phase",0), OEAnimation::IsOpen(v,"PU"), OEData::Has(v,"core.mast.deployed"), OEData::Has(v,"core.mast.ready"), truck.GetNumPassengers());
+    int row = OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
+    const char* part = OEConfig::RowString("vehicles", row, "generator_animation", "");
+    int bay = OEMarkers::Find(v, OEConfig::RowString("vehicles", row, "generator_marker", ""));
+    const char* shutter = OEMarkers::Door(v, bay);
+    System::Log("BAYS RightRear=%i", OEAnimation::IsOpen(v, OEMarkers::Door(v, OEMarkers::Find(v, "RightRear"))));
+    System::Log("HARDWARE tick=%i door=%i moving=%i phase=%i generator=%i mast=%i ready=%i seats=%i",
+                tick, OEAnimation::IsOpen(v, shutter), OEAnimation::Moving(v, shutter),
+                OEData::GetInt(v, "core.generator.phase", 0), OEAnimation::IsOpen(v, part),
+                OEData::Has(v, "core.mast.deployed"), OEData::Has(v, "core.mast.ready"), truck.GetNumPassengers());
 }

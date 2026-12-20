@@ -184,8 +184,7 @@ public:
 // requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck, util/OECorePlayer
 // OECore (MIT-0). Do not edit this copy; see core/crew.
 // Per-person carried equipment state, per-player menu tabs, and vehicle stock
-// backed by OEData, OETags, and OEQuery. Replaces FOXEquipBlock, FOXHabe*,
-// UserData vehicle-ID links, and global tab variables.
+// backed by OEData, OETags, and OEQuery.
 class OECoreEquip
 {
 public:
@@ -556,7 +555,7 @@ object OECoreEquipGetShears : CommandScript
 {
     OECoreEquipGetShears()
     {
-        SetIcon("ICON_SPR");
+        SetIcon("oecore_rescue_shears");
         SetCursor("getshears");
         SetGroupID(30201);
         SetPossibleCallers(ACTOR_PERSON);
@@ -580,7 +579,7 @@ object OECoreEquipGetAxe : CommandScript
 {
     OECoreEquipGetAxe()
     {
-        SetIcon("hool");
+        SetIcon("oecore_axe");
         SetCursor("getaxe");
         SetGroupID(30301);
         SetPossibleCallers(ACTOR_PERSON);
@@ -605,7 +604,7 @@ object OECoreEquipGetChainsaw : CommandScript
 {
     OECoreEquipGetChainsaw()
     {
-        SetIcon("kss");
+        SetIcon("oecore_chainsaw");
         SetCursor("sendto");
         SetGroupID(30302);
         SetPossibleCallers(ACTOR_PERSON);
@@ -625,11 +624,11 @@ object OECoreEquipGetChainsaw : CommandScript
     }
 };
 
-object OECoreEquipGetEmcase : CommandScript
+object OECoreTakeMedicalKit : CommandScript
 {
-    OECoreEquipGetEmcase()
+    OECoreTakeMedicalKit()
     {
-        SetIcon("ICON_PAX");
+        SetIcon("oecore_medical_kit");
         SetCursor("sendto");
         SetGroupID(30306);
         SetPossibleCallers(ACTOR_PERSON);
@@ -647,7 +646,7 @@ object OECoreEquipGetEmcase : CommandScript
             OECoreText::Ticker(Caller, "core.equip.no_vehicle");
             return;
         }
-        OECoreEquipGetFlow::Execute(Caller, home, "core.equip.has.emcase", "emcase", EQUIP_EMERGENCY_CASE, true);
+        OECoreEquipGetFlow::Execute(Caller, home, "core.equip.has.medical_kit", "medical_kit", EQUIP_EMERGENCY_CASE, true);
     }
 };
 

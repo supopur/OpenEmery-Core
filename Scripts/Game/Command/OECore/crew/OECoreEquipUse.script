@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 //
 // Equipment use commands: standpipe, divider, extinguisher, oil absorbent, and
-// broom. Uses OEData, OETags, and OECoreEquip instead of UserData and marker
-// commands.
+// broom.
 
 // >>> OECore helper: config/OECoreConfig
 // OECore settings (MIT-0). Edit config/OECoreConfig.script, not this copy.
@@ -185,8 +184,7 @@ public:
 // requires: config/OECoreConfig, util/OECoreLog, util/OECoreCheck, util/OECorePlayer
 // OECore (MIT-0). Do not edit this copy; see core/crew.
 // Per-person carried equipment state, per-player menu tabs, and vehicle stock
-// backed by OEData, OETags, and OEQuery. Replaces FOXEquipBlock, FOXHabe*,
-// UserData vehicle-ID links, and global tab variables.
+// backed by OEData, OETags, and OEQuery.
 class OECoreEquip
 {
 public:
@@ -386,7 +384,7 @@ object OECoreUseDivider : CommandScript
 {
     OECoreUseDivider()
     {
-        SetIcon("placeverteiler");
+        SetIcon("oecore_hose_divider");
         SetCursor("drop");
         SetPossibleCallers(ACTOR_PERSON);
         SetValidTargets(ACTOR_FLOOR | ACTOR_VEHICLE);
@@ -455,15 +453,16 @@ object OECoreUseDivider : CommandScript
         if (Owner == NULL || !Owner->IsValid()) return;
         Vector pos = OEData::GetVector(Owner, "core.equip.pending_pos");
         OEData::Remove(Owner, "core.equip.pending_pos");
-        const char* divProto = OEData::GetString(Owner, "core.equip.divider_proto", "");
-        if (divProto[0] != 0) {
-            Vehicle div = OECoreSpawn::NewVehicle(divProto, "divider", pos, OECoreConfig::SpawnRadius());
-            if (div.IsValid()) {
-                OETags::Add(&div, "core.equip.divider");
-                OEData::SetObject(&div, "core.equip.operator", Owner);
-                OEData::SetObject(&div, "core.equip.source", OECoreEquip::Source(Owner));
-            }
-        }
+        GameObject* source = OECoreEquip::Source(Owner);
+        if (source == NULL || !source->IsValid()) return;
+        int row = OEConfig::FindRow("vehicles", source->GetPrototypeFileName());
+        const char* prototype = OEConfig::RowString("vehicles", row, "divider", "");
+        if (prototype[0] == 0) return;
+        Vehicle divider = OECoreSpawn::NewVehicle(prototype, "divider", pos, OECoreConfig::SpawnRadius());
+        if (!divider.IsValid()) return;
+        OETags::Add(&divider, "core.equip.divider");
+        OEData::SetObject(&divider, "core.equip.operator", Owner);
+        OEData::SetObject(&divider, "core.equip.source", source);
         OECoreEquip::Take(Owner);
     }
 };
@@ -550,7 +549,7 @@ object OECoreUseAbsorbent : CommandScript
 {
     OECoreUseAbsorbent()
     {
-        SetIcon("oelbinder");
+        SetIcon("oecore_absorbent");
         SetCursor("aim");
         SetPriority(10000);
         SetPossibleCallers(ACTOR_PERSON);
@@ -595,7 +594,7 @@ object OECoreUseBroom : CommandScript
 {
     OECoreUseBroom()
     {
-        SetIcon("besen");
+        SetIcon("oecore_broom");
         SetCursor("aim");
         SetPriority(10000);
         SetPossibleCallers(ACTOR_PERSON);
