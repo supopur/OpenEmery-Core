@@ -4,14 +4,29 @@ click tool.Add
 click tool.add.Position marker
 click viewport 0.53 0.46
 frames 5
+click outliner.layer.Objects
+frames 3
 screenshot map.png
 selected POS_1
 remember
+click outliner.locked
+gone gizmo.x
+key x
+selected POS_1
+unmoved
+key l
+wait gizmo.x
+click outliner.visible
+gone marker.POS_1
+click outliner.visible
+wait marker.POS_1
 drag gizmo.x 65 0
 moved
 key ctrl+z
 unmoved
 key ctrl+y
 moved
+key l
+gone gizmo.x
 key ctrl+s
 frames 4

@@ -9,6 +9,17 @@ click markers.add
 frames 3
 selected POS_1
 remember
+click outliner.locked
+gone gizmo.x
+key x
+selected POS_1
+unmoved
+key l
+wait gizmo.x
+click outliner.visible
+gone marker.POS_1
+click outliner.visible
+wait marker.POS_1
 drag gizmo.x 50 0
 moved
 key ctrl+z
@@ -23,6 +34,8 @@ key enter
 key s
 key 2
 key enter
+key l
+gone gizmo.x
 key ctrl+s
 frames 5
 screenshot after.png

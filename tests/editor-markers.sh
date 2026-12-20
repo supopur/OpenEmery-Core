@@ -29,6 +29,7 @@ def markers(path):
         return tomllib.load(stream)["marker"]
 
 vehicle = markers("Prototypes/Vehicles/01 Feuerwehr Auenburg/1_HLF_1.oemarkers.toml")
+assert vehicle[-1]["locked"] and markers("Maps/freeplay.oemarkers.toml")[-1]["locked"]
 assert len(vehicle) == 8 and vehicle[-1]["name"] == "POS_1"
 assert abs(vehicle[-1]["yaw"] - 90) < .01
 assert all(vehicle[-1]["scale_" + axis] == 2 for axis in "xyz")
