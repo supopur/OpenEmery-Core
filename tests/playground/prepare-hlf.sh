@@ -30,3 +30,23 @@ fi
 if [ ! -f "$dest/$target_dir/$markers" ] || [ "${OECORE_REBUILD_HLF:-0}" = 1 ]; then
     cp "$here/$markers" "$dest/$target_dir/"
 fi
+
+# Seed only missing water metadata. Leave edited parts, transforms and marker files intact.
+python3 - "$dest/$proto" <<'PY'
+from pathlib import Path
+import re, sys
+path = Path(sys.argv[1])
+text = path.read_bytes().decode()
+parts = re.split(r"(?=^\[node\.child\.child\.props\])", text, flags=re.M)
+# Native HoseSize B=1 C=2 D=3 and WaterDirection output=1 reversible=2.
+defaults = {"connector0": (2,1), "connector1": (1,2), "connector2": (3,1), "connector3": (2,1)}
+for index, part in enumerate(parts):
+    props = part.split("\n[",1)[0]
+    name = re.search(r'^Name = "([^"]+)"', props, re.M)
+    if not name or name[1] not in defaults or re.search(r'^(HoseSize|WaterDirection)\s*=',props,re.M):
+        continue
+    size, direction = defaults[name[1]]
+    parts[index] = part[:name.end()] + f"\nHoseSize = {size}\nWaterDirection = {direction}" + part[name.end():]
+if text != "".join(parts):
+    path.write_bytes("".join(parts).encode())
+PY

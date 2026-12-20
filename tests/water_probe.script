@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT-0
+void WaterProbe(GameObject* v, int timer, int user)
+{
+    int tick = OEData::AddInt(v, "probe.tick", 1);
+    GameObjectList crew = Game::GetGameObjects("OECoreEngine_1");
+    GameObjectList team = Game::GetGameObjects("OECoreEngine_2");
+    GameObject* p = crew.GetObject(0);
+    GameObject* ff = team.GetObject(0);
+    if (p == NULL || ff == NULL) return;
+    Person driver(p);
+    if (tick == 2) Game::ExecuteCommand("OECoreDismount", v, v);
+    if (tick == 7) {
+        Game::ExecuteCommand("OECoreOperatePump", p, v);
+        Game::ExecuteCommand("OECoreConnectC", ff, v);
+    }
+    if (ff->IsCurrentAction("EActionSwitchAnim")) System::Log("PICKUP animation equipment=%i", ff->GetEquipment());
+    if (tick == 27) Game::ExecuteCommand("OECoreCool", ff, v);
+    if (tick == 28) Game::ExecuteCommand("OECoreWater", v, v);
+    if (tick == 34) {
+        for (int i = 0; i < OEWater::PortCount(v); i++) OEWater::SetValve(v, i, false);
+    }
+    if (tick == 38) {
+        for (int i = 0; i < OEWater::PortCount(v); i++) OEWater::SetValve(v, i, true);
+        Game::ExecuteCommand("OECoreCool", ff, v);
+    }
+    if (tick == 42) p->ClearActions();
+    if (tick == 45) Game::ExecuteCommand("OECoreOperatePump", p, v);
+    if (tick == 52) driver.Kill(INJUREREASON_FIRE);
+    if (tick == 55) Game::ExecuteCommand("OECoreReturnEquipment", ff, ff);
+    System::Log("WATER tick=%i ports=%i pump=%i coupled=%i litres=%f flow=%f equipment=%i dead=%i", tick,
+        OEWater::PortCount(v), OEWater::Pumping(v), OEWater::Connected(ff), OEWater::Litres(v),
+        OEWater::Flow(v), ff->GetEquipment(), driver.IsDead());
+}

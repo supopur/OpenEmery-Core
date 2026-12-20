@@ -23,7 +23,7 @@ It runs on the local AUBMP freeplay map with OECore scripts. The drill disables 
 
 ## Run the drill
 
-Use Python 3.11 or newer and an OpenEmery build with OEMarkers, OEAnimation and OELights. With the engine in the sibling OpenEmery directory, run
+Use Python 3.11 or newer and an OpenEmery build with OEWater, OEMarkers, OEAnimation and OELights. With the engine in the sibling OpenEmery directory, run
 
 ```sh
 tests/run.sh play
@@ -69,6 +69,13 @@ The [map marker](tests/playground/freeplay.oemarkers.toml) sets the home positio
    the crew, then drives home and ends the alarm. Click it again to cancel the return.
 6. For a live fire, select the engine and choose **Ignite training car** after placing
    the car. Ignition is manual. Placing another car removes the old one.
+
+## HLF water drill
+
+Select the driver and use **Operate pump** on the parked engine. Have the other
+firefighter connect a C or D hose, then ignite the training car. Try the nozzle
+settings and isolate an outlet from **Water and valves**. See the [water guide](core/crew/water.md)
+for configuration, safety behavior and recall.
 
 ## HLF compartments, generator and light mast
 
@@ -149,6 +156,9 @@ Command names ignore case, so do not add one that differs only in case.
 | `tests/viewer-response.sh` | OECore-only HLF response and traffic audio check |
 | `tests/editor-markers.sh` | OECore-only map and HLF marker editing, transforms, undo and save |
 | `tests/viewer-markers.sh` | OECore-only rotated spawn, local marker transforms and interrupted door animation |
+| `tests/water-balance.sh` | OECore pump profiles, sustained shortage, head loss and capacity limits |
+| `tests/viewer-water.sh` | C hose pickup, pump interruption, valve isolation, death and stowage |
+| `tests/viewer-water.sh attack` | D hose attack, pressure-based repositioning, crew recall and station refill |
 | `tests/viewer-hardware.sh` | OECore-only compartment panel, generator, light mast and stowage |
 | `tests/viewer-position.sh` | OECore-only TA cycle, marker heading, boarding and station return check |
 | `tests/viewer-blocked.sh` | OECore-only traffic obstruction and attached WAV check |

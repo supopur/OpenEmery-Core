@@ -4,6 +4,12 @@
 
 ### Changes for mod authors
 
+- [Water and attack lines](core/crew/water.md) require the enhanced OEWater API
+  and matching protocol 31 client and server. Configure pump ratings per
+  vehicle and author each port on the prototype.
+- Equipment handling uses timed animations. Pickup and outfit changes complete
+  through the action queue. Interrupted handovers no longer leave a pickup loop.
+
 - Start fleets from [station and fleet rows](core/tables/README.md). The
   station ID selects the default map marker. Choose `nearest_road` explicitly
   for coordinate-based placement. The first-seat operator uses `pump_operator`.

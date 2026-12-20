@@ -32,11 +32,30 @@ scba = 2
 
 compartment_menu = true
 close_on_move = true
+pump_marker = "Pump"
+water_litres = 2000
+foam_litres = 120
+pump_litres_per_minute = 2000
+pump_bar = 10
 generator_marker = "RightFront"
 generator_animation = "PU"
 mast_child = "LM"
 generator_anyone = false
 mast = "mod:Prototypes/Objects/_VehicleParts_childs/LM_BFE_OUT.e4p"
+
+[[hoses]]
+id = "C"
+metres = 15
+litres_per_minute = 235
+color = 15447104
+coupling_seconds = 1.4
+
+[[hoses]]
+id = "D"
+metres = 15
+litres_per_minute = 80
+color = 13687621
+coupling_seconds = 1.4
 
 [[outfits]]
 id = "scba"

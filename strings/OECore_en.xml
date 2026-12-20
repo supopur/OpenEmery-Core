@@ -37,6 +37,14 @@
 <string name="OECoreDrillIgnite">Ignite training car</string>
 <string name="OECoreCompartments">Compartments and equipment</string>
 <string name="OECoreGenerator">Start or stop generator</string>
+<string name="OECoreOperatePump">Operate pump</string>
+<string name="OECoreConnectC">Connect C attack hose</string>
+<string name="OECoreConnectD">Connect D wildland hose</string>
+<string name="OECoreDisconnectHose">Disconnect hose</string>
+<string name="OECoreWater">Water and valves</string>
+<string name="OECoreNozzle">Nozzle settings</string>
+<string name="OECoreExtinguish">Extinguish</string>
+<string name="OECoreCool">Cool</string>
 <string name="OECoreMast">Raise or lower light mast</string>
 <string name="OECoreMastAim">Aim floodlights</string>
 <string name="OECoreRescueEquipment">Rescue equipment</string>

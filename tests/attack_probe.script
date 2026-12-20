@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT-0
+void WaterProbe(GameObject* v, int timer, int user)
+{
+    int tick = OEData::AddInt(v, "probe.tick", 1);
+    GameObjectList crew = Game::GetGameObjects("OECoreEngine_1");
+    GameObjectList team = Game::GetGameObjects("OECoreEngine_2");
+    GameObject* p = crew.GetObject(0);
+    GameObject* ff = team.GetObject(0);
+    if (p == NULL || ff == NULL) return;
+    if (tick == 2) {
+        Game::ExecuteCommand("OECoreDismount", v, v);
+        Game::ExecuteCommand("OECoreDrill", v, v);
+    }
+    GameObject* target = OEData::GetGlobalObject("core.demo.target");
+    if (target == NULL || !target->IsValid()) return;
+    if (tick == 7) {
+        Game::ExecuteCommand("OECoreOperatePump", p, v);
+        Game::ExecuteCommand("OECoreConnectD", ff, v);
+    }
+    if (tick == 31) {
+        OEWater::SetNozzle(ff, 6.0f, 0.0f, false);
+        Game::ExecuteCommand("OECoreNozzle", ff, ff);
+        Game::ExecuteCommand("OECoreDrillIgnite", v, v);
+        Game::ExecuteCommand("OECoreExtinguish", ff, target);
+    }
+    if (tick == 36) {
+        OEWater::SetNozzle(ff, 2.0f, 0.0f, false);
+        Game::ExecuteCommand("OECoreCool", ff, target);
+    }
+    if (tick == 51) Game::ExecuteCommand("OECoreReturn", v, v);
+    Vehicle truck(v);
+    System::Log("ATTACK tick=%i pump=%i coupled=%i litres=%f flow=%f fire=%i seats=%i distance=%f", tick,
+        OEWater::Pumping(v), OEWater::Connected(ff), OEWater::Litres(v),
+        OEWater::Flow(v), target->IsBurning(), truck.GetNumPassengers(), ff->Distance(target));
+}

@@ -441,6 +441,7 @@ public:
             p.PushActionTurnTo(ACTION_APPEND, veh);
         }
         // The queue owns this request until handover. Interrupting movement reserves nothing.
+        OEData::Remove(caller, "core.equip.connect");
         OEData::SetString(caller, "core.equip.request", itemName);
         p.PushActionExecuteCommand(ACTION_APPEND, "OECoreCollect", veh, equipType, false);
     }
@@ -466,9 +467,7 @@ object OECoreCollect : CommandScript
                     p.PushActionWait(ACTION_APPEND, 1.0f);
                 OECoreBay::Sound(&v, marker, "velcro");
             }
-            p.PushActionSwitchAnim(ACTION_APPEND, "treatinjured2");
-            p.PushActionWait(ACTION_APPEND, 2.0f);
-            p.PushActionSwitchAnim(ACTION_APPEND, "idle");
+            p.PushActionInterruptAnim(ACTION_APPEND, "treatinjured2", 2.0f, true);
             p.PushActionExecuteCommand(ACTION_APPEND, "OECoreCollect", &v, -childID, false);
             return;
         }
@@ -499,7 +498,14 @@ object OECoreVerifyPickup : CommandScript
     {
         Person p(Caller);
         if (p.GetEquipment() != childID) OECoreEquip::Take(Caller);
-        else OEEvent::Raise("OECoreCompartmentsChanged", OECoreEquip::Source(Caller));
+        else {
+            OEEvent::Raise("OECoreCompartmentsChanged", OECoreEquip::Source(Caller));
+            if (childID == EQUIP_FIREHOSE && OEData::Has(Caller, "core.equip.connect")) {
+                bool wildland = OEData::GetBool(Caller, "core.equip.connect", false);
+                OEData::Remove(Caller, "core.equip.connect");
+                Game::ExecuteCommand(wildland ? "OECoreConnectD" : "OECoreConnectC", Caller, OECoreEquip::Source(Caller));
+            }
+        }
     }
 };
 
@@ -666,6 +672,12 @@ object OECoreReturnEquipment : CommandScript
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
         if (!CheckPossible(Caller)) return;
+        if (OEWater::Connected(Caller)) {
+            Caller->ClearActions();
+            OEWater::Disconnect(Caller);
+            Caller->PushActionExecuteCommand(ACTION_APPEND, "OECoreReturnEquipment", Caller, 1, false);
+            return;
+        }
         GameObject* source = OECoreEquip::Source(Caller);
         if (source == NULL || !source->IsValid()) {
             OECoreEquip::Take(Caller);

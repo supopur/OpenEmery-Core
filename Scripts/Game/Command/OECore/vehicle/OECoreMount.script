@@ -678,15 +678,19 @@ object OECoreMount : CommandScript
                 continue;
             }
             // Always replace the previous order, including a pending pickup.
-            // RemoveEquipment disconnects a hose and clears the held item in one action.
-            if (OECoreEquip::Has(&p)) OECoreEquip::Take(&p);
             p.ClearActions();
-            if (p.GetEquipment() != EQUIP_NONE || p.GetFirehoseID() != 0)
-                p.PushActionRemoveEquipment(ACTION_APPEND);
-            if (stow && OETags::Has(&p, "core.pump_operator") && !OEData::Has(&v, "core.stow.operator")) {
-                OEData::SetObject(&v, "core.stow.operator", &p);
-                p.PushActionExecuteCommand(ACTION_APPEND, "OECoreStowStep", &v, 0, false);
-            } else p.PushActionEnterCar(ACTION_APPEND, &v);
+            if (OEWater::Connected(&p)) {
+                OEWater::Disconnect(&p);
+                p.PushActionExecuteCommand(ACTION_APPEND, "OECoreBoardAfterHose", &v, 0, false);
+            } else {
+                if (OECoreEquip::Has(&p)) OECoreEquip::Take(&p);
+                if (p.GetEquipment() != EQUIP_NONE || p.GetFirehoseID() != 0)
+                    p.PushActionRemoveEquipment(ACTION_APPEND);
+                if (stow && OETags::Has(&p, "core.pump_operator") && !OEData::Has(&v, "core.stow.operator")) {
+                    OEData::SetObject(&v, "core.stow.operator", &p);
+                    p.PushActionExecuteCommand(ACTION_APPEND, "OECoreStowStep", &v, 0, false);
+                } else p.PushActionEnterCar(ACTION_APPEND, &v);
+            }
             int old = OEData::GetInt(&p, "core.vehicle.boarding", 0);
             if (old > 0) OEEvent::Unsubscribe(old);
             int sub = OEEvent::Subscribe("EnteredVehicle", "OECoreMount::OnBoarded", &p);
@@ -732,6 +736,18 @@ object OECoreMount : CommandScript
     }
 };
 
+object OECoreBoardAfterHose : CommandScript
+{
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        Vehicle v(Target);
+        if (!v.IsValid() || OEWater::Connected(Caller)) return;
+        Caller->PushActionRemoveEquipment(ACTION_APPEND);
+        if (OECoreEquip::Has(Caller)) OECoreEquip::Take(Caller);
+        Caller->PushActionEnterCar(ACTION_APPEND, &v);
+    }
+};
+
 object OECoreDismount : CommandScript
 {
     OECoreDismount()
@@ -770,7 +786,7 @@ object OECoreReturn : CommandScript
         Vehicle v(obj);
         if (!v.IsValid() || v.IsDestroyed() || !OECoreVehicle::IsAlarmed(obj)) return false;
         if (!OEData::Has(obj, "core.station.position") || v.GetNumTransported() > 0) return false;
-        if (v.GetNumUsedConnectors() > 0 || v.IsInstalled()) return false;
+        if ((OEWater::Capacity(obj) == 0.0f && v.GetNumUsedConnectors() > 0) || v.IsInstalled()) return false;
         return true;
     }
 
@@ -817,6 +833,8 @@ object OECoreReturn : CommandScript
     void Depart(GameObject* v)
     {
         Clear(v);
+        Vehicle truck(v);
+        if (OEWater::Pumping(v) || truck.GetNumUsedConnectors() > 0) return;
         if (!Ready(v) || !Boarded(v) || OECoreBay::Powered(v) || OECoreBay::AnyOpen(v)) return;
         OECoreLights::Reset(v, false);
         OECoreVehicle::SetBusy(v, true);
@@ -882,6 +900,7 @@ object OECoreParked : CommandScript
         Vector facing = OEData::GetVector(Caller, "core.station.facing");
         Caller->SetRotation(facing.x, -facing.y, 0.0f, facing.y, facing.x, 0.0f, 0.0f, 0.0f, 1.0f);
         OECoreVehicle::SetBusy(Caller, false);
+        if (OEWater::Capacity(Caller) > 0.0f) OEWater::Refill(Caller);
         OECoreVehicle::SetAlarmed(Caller, false);
         OEEvent::Raise("OECoreVehicleAvailable", Caller);
     }
@@ -900,7 +919,7 @@ object OECoreStowStep : CommandScript
             int generator = OECoreBay::Generator(&v);
             if (walk && childID != -1 && generator >= 0) {
                 OECoreBay::Approach(Caller, &v, generator);
-                Caller->PushActionSwitchAnim(ACTION_APPEND, "useextinguis");
+                Caller->PushActionInterruptAnim(ACTION_APPEND, "useextinguis", 1.0f, true);
                 Caller->PushActionExecuteCommand(ACTION_APPEND, "OECoreStowStep", &v, -1, false);
                 return;
             }
@@ -940,8 +959,7 @@ object OECoreStowStep : CommandScript
         OEEvent::Unsubscribe(sub);
         GameObject* p = OEData::GetObject(v, "core.stow.operator");
         if (p != NULL && p->IsValid()) {
-            p->PushActionSwitchAnim(ACTION_NEWLIST, "idle");
-            p->PushActionExecuteCommand(ACTION_APPEND, "OECoreStowStep", v, 0, false);
+            p->PushActionExecuteCommand(ACTION_NEWLIST, "OECoreStowStep", v, 0, false);
         } else Game::ExecuteCommand("OECoreStowStep", v, v);
     }
 

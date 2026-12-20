@@ -102,10 +102,8 @@ object OECoreGenerator : CommandScript
         bool running = OEData::Has(&v, "core.generator.on");
         if (childID == 0) {
             OECoreBay::Approach(Caller, &v, marker);
-            Caller->PushActionSwitchAnim(ACTION_APPEND, "useextinguis");
+            Caller->PushActionInterruptAnim(ACTION_APPEND, "useextinguis", 2.0f, true);
             Caller->PushActionExecuteCommand(ACTION_APPEND, "OECoreGenerator", &v, running ? 2 : 1, false);
-            Caller->PushActionWait(ACTION_APPEND, 2.0f);
-            Caller->PushActionSwitchAnim(ACTION_APPEND, "idle");
             return;
         }
         Vector delta = Caller->GetPosition() - OEMarkers::Position(&v, marker);

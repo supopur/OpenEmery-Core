@@ -1,0 +1,355 @@
+// SPDX-License-Identifier: MIT-0
+// >>> OECore helper: vehicle/OECoreBay
+class OECoreBay
+{
+public:
+    static void Approach(GameObject* p, GameObject* v, int marker)
+    {
+        Vector pos = OEMarkers::Position(v, marker);
+        Vector dir = OEMarkers::Forward(v, marker);
+        Vector forward(dir.x * 100.0f, dir.y * 100.0f, dir.z * 100.0f);
+        p->PushActionMove(ACTION_NEWLIST, pos);
+        p->PushActionTurnTo(ACTION_APPEND, pos + forward);
+    }
+
+    static bool Near(GameObject* p, GameObject* v, int marker)
+    {
+        if (marker < 0 || !v->IsValid() || v->IsMoving()) return false;
+        Vector delta = p->GetPosition() - OEMarkers::Position(v, marker);
+        return delta.GetLen() < 100.0f;
+    }
+
+    static void Sound(GameObject* v, int marker, const char* sample)
+    {
+        char path[160];
+        snprintf(path, 160, "mod:Audio/FX/any/s%i/%s.wav", 1 + Math::rand() % 6, sample);
+        Audio::PlaySample3D(path, OEMarkers::Position(v, marker), false);
+    }
+
+    static void Set(GameObject* v, int marker, bool open)
+    {
+        const char* door = OEMarkers::Door(v, marker);
+        if (door[0] == 0 || OEAnimation::IsOpen(v, door) == open) return;
+        OEAnimation::Play(v, door, open, 1.0f);
+        Sound(v, marker, "GSound");
+        OEEvent::Raise("OECoreCompartmentsChanged", v);
+    }
+
+    static bool Open(GameObject* v, int marker)
+    {
+        const char* door = OEMarkers::Door(v, marker);
+        return door[0] != 0 && OEAnimation::IsOpen(v, door);
+    }
+
+    static bool AnyOpen(GameObject* v)
+    {
+        for (int i = 0; i < OEMarkers::Count(v); i++)
+            if (Open(v, i)) return true;
+        return false;
+    }
+
+    static bool Powered(GameObject* v)
+    {
+        return OEData::Has(v, "core.generator.phase") || OEData::Has(v, "core.mast.deployed");
+    }
+
+    static int Generator(GameObject* v)
+    {
+        int row = OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
+        return OEMarkers::Find(v, OEConfig::RowString("vehicles", row, "generator_marker", ""));
+    }
+};
+// <<< OECore helper: vehicle/OECoreBay
+
+object OECoreOperatePump : CommandScript
+{
+    OECoreOperatePump()
+    {
+        SetIcon("icon_pump");
+        SetCursor("install");
+        SetPossibleCallers(ACTOR_PERSON);
+        SetValidTargets(ACTOR_VEHICLE);
+    }
+    bool CheckPossible(GameObject* Caller)
+    {
+        Person p(Caller);
+        return p.IsValid() && !p.IsInjured() && !p.IsDead() && p.GetEquipment() == EQUIP_NONE &&
+               OETags::Has(Caller, "core.pump_operator");
+    }
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        Vehicle v(Target);
+        return CheckPossible(Caller) && v.IsValid() && !v.IsDestroyed() && !v.IsMoving() &&
+               v.GetPlayerMP() == Caller->GetPlayerMP() && OEWater::Capacity(&v) > 0.0f &&
+               !OEWater::Pumping(&v) && !OEData::Has(&v, "core.stowing") && !OEData::Has(&v, "core.return");
+    }
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (!CheckTarget(Caller, Target, childID)) return;
+        Vehicle v(Target);
+        int row = OEConfig::FindRow("vehicles", v.GetPrototypeFileName());
+        int marker = OEMarkers::Find(&v, OEConfig::RowString("vehicles", row, "pump_marker", ""));
+        if (marker < 0) return;
+        OECoreBay::Approach(Caller, &v, marker);
+        OEWater::Operate(Caller, &v, marker, "useextinguis");
+    }
+};
+
+class OECoreAttackLine
+{
+public:
+    static bool Available(GameObject* p)
+    {
+        Person member(p);
+        return member.IsValid() && !member.IsInjured() && !member.IsDead() && !OEWater::Connected(p) &&
+               (member.GetEquipment() == EQUIP_NONE || member.GetEquipment() == EQUIP_FIREHOSE);
+    }
+    static bool CanConnect(GameObject* p, Actor* target, const char* size)
+    {
+        Vehicle v(target);
+        return Available(p) && v.IsValid() && !v.IsDestroyed() && !v.IsMoving() &&
+               v.GetPlayerMP() == p->GetPlayerMP() && !OEData::Has(&v, "core.stowing") &&
+               !OEData::Has(&v, "core.return") && OEWater::HasOutlet(p, &v, size);
+    }
+    static void Connect(GameObject* p, Actor* target, const char* size)
+    {
+        if (!CanConnect(p, target, size)) return;
+        Vehicle v(target);
+        int row = OEConfig::FindRow("hoses", size);
+        if (row < 0) return;
+        if (p->GetEquipment() != EQUIP_FIREHOSE) {
+            Game::ExecuteCommand("OECoreEquipGetFirehose", p, &v);
+            OEData::SetBool(p, "core.equip.connect", StrCompare(size, "D") == 0);
+            return;
+        }
+        p->ClearActions();
+        OEWater::Connect(p, &v, size, OEConfig::RowFloat("hoses", row, "metres", 0.0f),
+            OEConfig::RowFloat("hoses", row, "litres_per_minute", 0.0f),
+            OEConfig::RowInt("hoses", row, "color", 0), OEConfig::RowFloat("hoses", row, "coupling_seconds", 0.0f));
+    }
+};
+
+object OECoreConnectC : CommandScript
+{
+    OECoreConnectC()
+    {
+        SetIcon("attachfirehose");
+        SetCursor("attachfirehose");
+        SetPossibleCallers(ACTOR_PERSON);
+        SetValidTargets(ACTOR_VEHICLE);
+    }
+    bool CheckPossible(GameObject* Caller) { return OECoreAttackLine::Available(Caller); }
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID) { return OECoreAttackLine::CanConnect(Caller, Target, "C"); }
+    void PushActions(GameObject* Caller, Actor* Target, int childID) { OECoreAttackLine::Connect(Caller, Target, "C"); }
+};
+
+object OECoreConnectD : CommandScript
+{
+    OECoreConnectD()
+    {
+        SetIcon("attachfirehose");
+        SetCursor("attachfirehose");
+        SetPossibleCallers(ACTOR_PERSON);
+        SetValidTargets(ACTOR_VEHICLE);
+    }
+    bool CheckPossible(GameObject* Caller) { return OECoreAttackLine::Available(Caller); }
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID) { return OECoreAttackLine::CanConnect(Caller, Target, "D"); }
+    void PushActions(GameObject* Caller, Actor* Target, int childID) { OECoreAttackLine::Connect(Caller, Target, "D"); }
+};
+
+object OECoreDisconnectHose : CommandScript
+{
+    OECoreDisconnectHose()
+    {
+        SetIcon("removefirehose");
+        SetPossibleCallers(ACTOR_PERSON);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+    bool CheckPossible(GameObject* Caller) { return OEWater::Connected(Caller); }
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID) { return CheckPossible(Caller); }
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (!CheckPossible(Caller)) return;
+        Caller->ClearActions();
+        OEWater::Disconnect(Caller);
+    }
+};
+
+object OECoreExtinguish : CommandScript
+{
+    OECoreExtinguish()
+    {
+        SetIcon("extinguish");
+        SetCursor("extinguish");
+        SetPossibleCallers(ACTOR_PERSON);
+        SetValidTargets(ACTOR_OBJECT | ACTOR_VEHICLE | ACTOR_HOUSE | ACTOR_OPEN_HOUSE);
+    }
+    bool CheckPossible(GameObject* Caller) { return OEWater::Connected(Caller); }
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        GameObject obj(Target);
+        return CheckPossible(Caller) && obj.IsValid() && obj.IsBurning();
+    }
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (CheckTarget(Caller, Target, childID)) Caller->PushActionExtinguish(ACTION_NEWLIST, Target, 0.0f);
+    }
+};
+
+object OECoreCool : CommandScript
+{
+    OECoreCool()
+    {
+        SetIcon("cool");
+        SetCursor("cool");
+        SetPossibleCallers(ACTOR_PERSON);
+        SetValidTargets(ACTOR_OBJECT | ACTOR_VEHICLE | ACTOR_HOUSE | ACTOR_OPEN_HOUSE);
+    }
+    bool CheckPossible(GameObject* Caller) { return OEWater::Connected(Caller); }
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return CheckPossible(Caller) && Target != NULL && Target->IsValid() && Target->GetID() != Caller->GetID();
+    }
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (CheckTarget(Caller, Target, childID)) Caller->PushActionCool(ACTION_NEWLIST, Target);
+    }
+};
+
+object OECoreWater : CommandScript
+{
+    OECoreWater()
+    {
+        SetIcon("water100");
+        SetPossibleCallers(ACTOR_VEHICLE);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+    bool CheckPossible(GameObject* Caller) { return OEWater::Capacity(Caller) > 0.0f; }
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID)
+    {
+        return Target != NULL && Target->GetID() == Caller->GetID();
+    }
+    void Refresh(GameObject* v, int eventId, int user)
+    {
+        if (!OEData::Has(v, "core.water.panel")) return;
+        char text[128];
+        float level = OEWater::Litres(v);
+        float capacity = OEWater::Capacity(v);
+        OEUI::SetValue(OEData::GetInt(v, "core.water.level", 0), level / capacity);
+        snprintf(text, 128, "%.0f / %.0f L    %.0f L/min", level, capacity, OEWater::Flow(v));
+        OEUI::SetText(OEData::GetInt(v, "core.water.label", 0), text);
+        for (int i = 0; i < OEWater::PortCount(v); i++) {
+            char key[64];
+            snprintf(key, 64, "core.water.valve.%i", i);
+            snprintf(text, 128, "%s  %s    %s    %.0f L/min   %.1f bar", OEWater::PortSize(v, i),
+                OEWater::PortName(v, i), OEWater::IsOpen(v, i) ? "Open" : "Closed",
+                OEWater::PortFlow(v, i), OEWater::PortPressure(v, i));
+            OEUI::SetText(OEData::GetInt(v, key, 0), text);
+        }
+    }
+    void Toggle(GameObject* v, int button, int port)
+    {
+        OEWater::SetValve(v, port, !OEWater::IsOpen(v, port));
+    }
+    void Watch(GameObject* v, const char* eventName, bool enable)
+    {
+        char key[80];
+        snprintf(key, 80, "core.water.event.%s", eventName);
+        if (enable) OEData::SetInt(v, key, OEEvent::Subscribe(eventName, "OECoreWater::Refresh", v));
+        else OEEvent::Unsubscribe(OEData::GetInt(v, key, 0));
+    }
+    void Events(GameObject* v, bool enable)
+    {
+        Watch(v, "WaterFlowChanged", enable);
+        Watch(v, "TankLevelChanged", enable);
+        Watch(v, "TankRefilled", enable);
+        Watch(v, "ValveChanged", enable);
+    }
+    void Close(GameObject* v, int id, int user)
+    {
+        if (!OEData::Has(v, "core.water.panel")) return;
+        OEUI::Destroy(OEData::GetInt(v, "core.water.panel", 0));
+        OEData::Remove(v, "core.water.panel");
+        Events(v, false);
+        OEEvent::Unsubscribe(OEData::GetInt(v, "core.water.dismiss", 0));
+    }
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (!CheckPossible(Caller) || OEData::GetLocalPlayer() != Caller->GetPlayerMP()) return;
+        if (OEData::Has(Caller, "core.water.panel")) { Close(Caller, 0, 0); return; }
+        int panel = OEUI::Panel(OEUI::RIGHT, "Water", OEData::GetLocalPlayer(), Caller);
+        OEData::SetInt(Caller, "core.water.panel", panel);
+        int row = OEUI::Row(panel);
+        int level = OEUI::ProgressBar(row, 0.0f, "Water remaining");
+        OEUI::SetSize(level, 18, 110);
+        OEData::SetInt(Caller, "core.water.level", level);
+        int valves = OEUI::Column(row);
+        OEData::SetInt(Caller, "core.water.label", OEUI::Label(valves, "Water"));
+        for (int i = 0; i < OEWater::PortCount(Caller); i++) {
+            char key[64];
+            snprintf(key, 64, "core.water.valve.%i", i);
+            int button = OEUI::Button(valves, OEWater::PortName(Caller, i), "OECoreWater::Toggle", "Toggle valve", i);
+            OEData::SetInt(Caller, key, button);
+        }
+        OEUI::Button(panel, "Close panel", "OECoreWater::Close");
+        OEData::SetInt(Caller, "core.water.dismiss", OEEvent::Subscribe("Deselected", "OECoreWater::Close", Caller));
+        Events(Caller, true);
+        Refresh(Caller, 0, 0);
+    }
+};
+
+object OECoreNozzle : CommandScript
+{
+    OECoreNozzle()
+    {
+        SetIcon("extinguish");
+        SetPossibleCallers(ACTOR_PERSON);
+        SetRestrictions(RESTRICT_SELFEXECUTE);
+    }
+    bool CheckPossible(GameObject* Caller) { return OEWater::Connected(Caller); }
+    bool CheckTarget(GameObject* Caller, Actor* Target, int childID) { return CheckPossible(Caller); }
+    void Close(GameObject* p, int id, int user)
+    {
+        if (!OEData::Has(p, "core.nozzle.panel")) return;
+        OEUI::Destroy(OEData::GetInt(p, "core.nozzle.panel", 0));
+        OEEvent::Unsubscribe(OEData::GetInt(p, "core.nozzle.dismiss", 0));
+        OEData::Remove(p, "core.nozzle.panel");
+    }
+    void Refresh(GameObject* p)
+    {
+        char text[100];
+        if (OEWater::AutomaticNozzle(p)) snprintf(text, 100, "Automatic");
+        else snprintf(text, 100, "%.0f bar    %.0f degrees", OEWater::NozzlePressure(p), OEWater::NozzleSpread(p));
+        OEUI::SetText(OEData::GetInt(p, "core.nozzle.label", 0), text);
+    }
+    void Select(GameObject* p, int id, int spread)
+    {
+        OEWater::SetNozzle(p, OEWater::NozzlePressure(p), spread, spread < 0);
+        Refresh(p);
+    }
+    void Pressure(GameObject* p, int id, int bar)
+    {
+        OEWater::SetNozzle(p, bar, OEWater::NozzleSpread(p), false);
+        Refresh(p);
+    }
+    void PushActions(GameObject* Caller, Actor* Target, int childID)
+    {
+        if (!CheckPossible(Caller) || OEData::GetLocalPlayer() != Caller->GetPlayerMP()) return;
+        if (OEData::Has(Caller, "core.nozzle.panel")) { Close(Caller, 0, 0); return; }
+        int panel = OEUI::Panel(OEUI::RIGHT, "Nozzle", OEData::GetLocalPlayer(), Caller);
+        OEData::SetInt(Caller, "core.nozzle.panel", panel);
+        OEData::SetInt(Caller, "core.nozzle.label", OEUI::Label(panel, "Automatic"));
+        OEUI::Button(panel, "Automatic", "OECoreNozzle::Select", "Adjust to range", -1);
+        int pattern = OEUI::Row(panel);
+        OEUI::Button(pattern, "Jet", "OECoreNozzle::Select", "Straight stream", 0);
+        OEUI::Button(pattern, "Spray", "OECoreNozzle::Select", "30 degrees", 30);
+        OEUI::Button(pattern, "Fog", "OECoreNozzle::Select", "90 degrees", 90);
+        int pressure = OEUI::Row(panel);
+        OEUI::Button(pressure, "2 bar", "OECoreNozzle::Pressure", "", 2);
+        OEUI::Button(pressure, "4 bar", "OECoreNozzle::Pressure", "", 4);
+        OEUI::Button(pressure, "6 bar", "OECoreNozzle::Pressure", "", 6);
+        OEUI::Button(panel, "Close panel", "OECoreNozzle::Close");
+        OEData::SetInt(Caller, "core.nozzle.dismiss", OEEvent::Subscribe("Deselected", "OECoreNozzle::Close", Caller));
+        Refresh(Caller);
+    }
+};

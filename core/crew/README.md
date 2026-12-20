@@ -4,6 +4,10 @@ The [playground](../../tests/playground/oetables.toml) gives the crew a hose,
 an extinguisher and the return command. Open the equipment button to see the
 available items. Open it again to return to the main command bar.
 
+See [water and attack lines](water.md) for pump operation and automatic hose pickup.
+Pickup animations run only during the timed action. Cancelling the order removes
+the animation with it.
+
 ## Pickup and return
 
 1. Choose `OECoreEquipGetExtinguisher` or `OECoreEquipGetFirehose`.

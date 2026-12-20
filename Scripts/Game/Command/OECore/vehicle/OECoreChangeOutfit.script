@@ -636,31 +636,37 @@ public:
 };
 // <<< OECore helper: vehicle/OECoreVehicle
 
-void OECoreOutfitOnComplete(GameObject* Owner, int Timer, int User)
+object OECoreFinishOutfit : CommandScript
 {
-    if (Owner == NULL || !Owner->IsValid()) return;
-    Person p(Owner);
-    if (!p.IsValid()) return;
+    void PushActions(GameObject* Owner, Actor* Target, int childID)
+    {
+        if (!OECoreEquip::CanTake(Owner)) return;
+        Person p(Owner);
+        Vehicle vehicle(Target);
+        if (!vehicle.IsValid() || vehicle.IsDestroyed() || vehicle.IsMoving() || vehicle.IsBurning()) return;
+        GameObject* veh = &vehicle;
+        char suit[64];
+        snprintf(suit, 64, "%s", OEData::GetString(Owner, "core.vehicle.pending_suit", ""));
+        OEData::Remove(Owner, "core.vehicle.pending_suit");
+        if (suit[0] == 0) return;
+        if (StrCompare(suit, "turnout") == 0) {
+            const char* prev = OEData::GetString(Owner, "core.vehicle.outfit", "");
+            if (prev[0] != 0 && StrCompare(prev, "turnout") != 0) {
+                OECoreVehicle::ReturnStock(veh, prev, OECoreTables::SuitCapacity(veh, prev));
+            }
+        } else if (!OECoreVehicle::TakeStock(veh, suit)) {
+            OECoreText::Ticker(Owner, "core.equip.no_stock");
+            return;
+        }
 
-    char suit[64];
-    snprintf(suit, 64, "%s", OEData::GetString(Owner, "core.vehicle.pending_suit", ""));
-    GameObject* veh = OEData::GetObject(Owner, "core.vehicle.pending_vehicle");
-    OEData::Remove(Owner, "core.vehicle.pending_suit");
-    OEData::Remove(Owner, "core.vehicle.pending_vehicle");
-
-    if (veh != NULL && veh->IsValid() && suit[0] != 0) {
         int row = OEConfig::FindRow("outfits", suit);
         const char* proto = OEConfig::RowString("outfits", row, "prototype", "");
         if (proto[0] != 0) OECorePrototype::Swap(Owner, proto);
         float resistance = OEConfig::RowFloat("outfits", row, "fire", -1.0f);
         if (resistance >= 0.0f) p.SetResistance(INJUREREASON_FIRE, resistance);
+        OEData::SetString(Owner, "core.vehicle.outfit", suit);
     }
-
-    if (suit[0] != 0) OEData::SetString(Owner, "core.vehicle.outfit", suit);
-    OECoreEquip::SetBusy(Owner, false);
-    p.SetCommandable(true);
-    p.SetAnimation(StrCompare(suit, "wetsuit") == 0 ? "scout_standup" : "idle");
-}
+};
 
 class OECoreOutfitFlow
 {
@@ -711,27 +717,14 @@ public:
             return;
         }
 
-        if (StrCompare(suit, "turnout") == 0) {
-            const char* prev = OEData::GetString(caller, "core.vehicle.outfit", "");
-            if (prev[0] != 0 && StrCompare(prev, "turnout") != 0) {
-                OECoreVehicle::ReturnStock(veh, prev, OECoreTables::SuitCapacity(veh, prev));
-            }
-        } else if (!OECoreVehicle::TakeStock(veh, suit)) {
-            OECoreText::Ticker(caller, "core.equip.no_stock");
-            return;
-        }
-
-        OECoreEquip::SetBusy(caller, true);
         OEData::SetString(caller, "core.vehicle.pending_suit", suit);
-        OEData::SetObject(caller, "core.vehicle.pending_vehicle", veh);
 
         Vehicle v(veh);
         if (v.IsValid()) v.PlayAnimOpenDoor(DAT_EQUIPMENT, 1.0f, NULL);
         p.PushActionMove(ACTION_NEWLIST, veh, TARGET_EQUIPMENTDOOR);
         p.PushActionTurnTo(ACTION_APPEND, veh);
-        p.PushActionSwitchAnim(ACTION_APPEND, anim);
-        p.SetCommandable(false);
-        OETimer::After(delay, "OECoreOutfitOnComplete", caller);
+        p.PushActionInterruptAnim(ACTION_APPEND, anim, delay, true);
+        p.PushActionExecuteCommand(ACTION_APPEND, "OECoreFinishOutfit", veh, 0, false);
     }
 };
 

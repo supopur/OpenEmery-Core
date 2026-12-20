@@ -356,6 +356,7 @@ object OECoreUseStandpipe : CommandScript
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
+        if (childID == 1) { OnPlaced(Caller, 0, 0); return; }
         Person p(Caller);
         GameObject hydrant(Target);
         if (!p.IsValid() || !hydrant.IsValid()) return;
@@ -363,8 +364,8 @@ object OECoreUseStandpipe : CommandScript
         OEData::SetObject(&p, "core.equip.pending_target", &hydrant);
         p.PushActionMove(ACTION_NEWLIST, &hydrant, TARGET_HYDRANT);
         p.PushActionTurnTo(ACTION_APPEND, &hydrant);
-        p.PushActionSwitchAnim(ACTION_APPEND, "putobj03");
-        OETimer::After(1.4f, "OECoreUseStandpipe::OnPlaced", &p);
+        p.PushActionInterruptAnim(ACTION_APPEND, "putobj03", 1.4f, true);
+        p.PushActionExecuteCommand(ACTION_APPEND, "OECoreUseStandpipe", Caller, 1, false);
     }
 
     void OnPlaced(GameObject* Owner, int Timer, int User)
@@ -405,6 +406,7 @@ object OECoreUseDivider : CommandScript
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
+        if (childID == 1) { OnPlaced(Caller, 0, 0); return; }
         Person p(Caller);
         if (!p.IsValid()) return;
         if (Target != NULL && Target->IsValid() && Target->GetType() == ACTOR_VEHICLE) {
@@ -422,8 +424,8 @@ object OECoreUseDivider : CommandScript
         Vector pos = Game::GetCommandPos();
         OEData::SetVector(Caller, "core.equip.pending_pos", pos);
         p.PushActionMove(ACTION_NEWLIST, pos);
-        p.PushActionSwitchAnim(ACTION_APPEND, "putobj03");
-        OETimer::After(1.4f, "OECoreUseDivider::OnPlaced", Caller);
+        p.PushActionInterruptAnim(ACTION_APPEND, "putobj03", 1.4f, true);
+        p.PushActionExecuteCommand(ACTION_APPEND, "OECoreUseDivider", Caller, 1, false);
     }
 
     void OnWaitDetach(GameObject* Owner, int Timer, int User)
@@ -498,8 +500,7 @@ object OECoreUseExtinguisher : CommandScript
         if (!p.IsValid() || !obj.IsValid()) return;
 
         if (obj.IsBurning()) {
-            p.PushActionMove(ACTION_NEWLIST, &obj, TARGET_EXTINGUISH);
-            p.PushActionExtinguish(ACTION_APPEND, &obj, 20.0f);
+            p.PushActionExtinguish(ACTION_NEWLIST, &obj, 20.0f);
             return;
         }
         OEData::SetObject(&p, "core.equip.pending_target", &obj);
@@ -567,14 +568,15 @@ object OECoreUseAbsorbent : CommandScript
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
+        if (childID == 1) { OnDone(Caller, 0, 0); return; }
         Person p(Caller);
         GameObject obj(Target);
         if (!p.IsValid() || !obj.IsValid()) return;
 
         OEData::SetObject(&p, "core.equip.pending_target", &obj);
         p.PushActionMove(ACTION_NEWLIST, &obj, TARGET_ANY);
-        p.PushActionSwitchAnim(ACTION_APPEND, "usesaw");
-        OETimer::After(10.0f, "OECoreUseAbsorbent::OnDone", &p);
+        p.PushActionInterruptAnim(ACTION_APPEND, "usesaw", 10.0f, true);
+        p.PushActionExecuteCommand(ACTION_APPEND, "OECoreUseAbsorbent", Caller, 1, false);
     }
 
     void OnDone(GameObject* Owner, int Timer, int User)
@@ -612,14 +614,15 @@ object OECoreUseBroom : CommandScript
 
     void PushActions(GameObject* Caller, Actor* Target, int childID)
     {
+        if (childID == 1) { OnDone(Caller, 0, 0); return; }
         Person p(Caller);
         GameObject obj(Target);
         if (!p.IsValid() || !obj.IsValid()) return;
 
         OEData::SetObject(&p, "core.equip.pending_target", &obj);
         p.PushActionMove(ACTION_NEWLIST, &obj, TARGET_ANY);
-        p.PushActionSwitchAnim(ACTION_APPEND, "useobjmidloop");
-        OETimer::After(15.0f, "OECoreUseBroom::OnDone", &p);
+        p.PushActionInterruptAnim(ACTION_APPEND, "useobjmidloop", 15.0f, true);
+        p.PushActionExecuteCommand(ACTION_APPEND, "OECoreUseBroom", Caller, 1, false);
     }
 
     void OnDone(GameObject* Owner, int Timer, int User)
