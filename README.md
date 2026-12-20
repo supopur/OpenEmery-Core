@@ -118,8 +118,12 @@ and the equipment return commands. Planned modules include [personnel](core/pers
 6. To change a setting, edit `config/OECoreConfig.script` (your copy), then run
    `python3 tools/oecore_sync.py --config <your config folder> <your mod>/Scripts`.
 
-Names: everything the bundle owns starts with `OECore` (commands, classes) or `core.` (data
-and string keys). Command names ignore case, so do not add one that differs only in case.
+Use clear English names for OECore commands, settings and editor objects. Name
+markers by function, such as `Pump`, or by the matching compartment label, such
+as `G5`. Keep original asset identifiers where required to load or convert them.
+
+Prefix commands and classes with `OECore` and data and string keys with `core.`.
+Command names ignore case, so do not add one that differs only in case.
 
 ## Runner
 

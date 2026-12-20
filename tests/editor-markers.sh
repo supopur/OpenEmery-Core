@@ -47,7 +47,7 @@ assert len(vehicle) == 13 and vehicle[-1]["name"] == "POS_1"
 assert abs(vehicle[-1]["yaw"] - 90) < .01
 assert all(vehicle[-1]["scale_" + axis] == 2 for axis in "xyz")
 assert {m["name"] for m in vehicle[:-1]} == {
-    "G1", "G2", "G3", "G4", "G5", "G6", "GR", "POS_D1", "POS_D2", "POS_D3", "POS_D4", "wasservers"
+    "G1", "G2", "G3", "G4", "G5", "G6", "GR", "POS_D1", "POS_D2", "POS_D3", "POS_D4", "Pump"
 }
 assert vehicle[2]["equipment"]["extinguisher"] == 2
 assert [m["name"] for m in markers("Maps/freeplay.oemarkers.toml")] == ["Station1", "POS_1"]
