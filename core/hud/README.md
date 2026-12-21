@@ -1,12 +1,14 @@
-# Shared command panels
+# HUD buttons (stub, no code yet)
 
-## Planned work
+**Purpose:** buttons with states, badges, numeric displays and panels, written against an
+engine HUD API instead of swapping command objects. Until then, other modules keep the old
+button technique in one place here.
 
-Share the controls for stateful buttons, counts and badges across command
-panels. Each panel should belong to the player who opened it and close when
-its selected object changes.
+**Planned public surface:** functions `Ui::StateButton`, `Badge`, `Number` (names depend on
+the HUD API).
 
-## Available today
+**Waits for:** an engine HUD API (`OEHud`, not designed yet) and **E6** (events). E2
+(per-player data) is built.
 
-The [compartment panel](../vehicle/README.md) already uses OEUI and refreshes
-on inventory and shutter changes.
+**Replaces in KH:** the button code spread over `FOXAlarmMenu*`, `FOXKHDisplay` and `FOXCM*`
+(`SetIcon`, `SetCursor`, `SetPriority` and `SetGroupID` swaps).

@@ -19,11 +19,12 @@ public:
         return delta.GetLen() < 100.0f;
     }
 
-    static void Sound(GameObject* v, int marker, const char* sample)
+    static void Sound(GameObject* v, int marker, const char* key)
     {
-        char path[160];
-        snprintf(path, 160, "mod:Audio/FX/any/s%i/%s.wav", 1 + Math::rand() % 6, sample);
-        Audio::PlaySample3D(path, OEMarkers::Position(v, marker), false);
+        if (v == NULL || !v->IsValid() || key == NULL || key[0] == 0) return;
+        int row = OEConfig::FindRow("vehicles", v->GetPrototypeFileName());
+        const char* path = OEConfig::RowString("vehicles", row, key, "");
+        if (path[0] != 0) Audio::PlaySample3D(path, OEMarkers::Position(v, marker), false);
     }
 
     static void Set(GameObject* v, int marker, bool open)
@@ -31,7 +32,7 @@ public:
         const char* door = OEMarkers::Door(v, marker);
         if (door[0] == 0 || OEAnimation::IsOpen(v, door) == open) return;
         OEAnimation::Play(v, door, open, 1.0f);
-        Sound(v, marker, "GSound");
+        Sound(v, marker, "door_sound");
         OEEvent::Raise("OECoreCompartmentsChanged", v);
     }
 

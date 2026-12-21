@@ -1,12 +1,11 @@
-# Basic actions
+# Base-command replacements (stub, no code yet, optional)
 
-## Planned work
+**Purpose:** open versions of the base game's commands (move, enter car, extinguish and so on)
+so that a mod can run without any original script. Each command is its own optional file.
 
-Movement, boarding, firefighting, first aid, lifting and transport should be
-independent commands. Each action needs a target check, a completion condition
-and a way to interrupt it safely.
+**Planned public surface:** one command per base command; a mod takes only what it needs.
 
-## Available today
+**Waits for:** nothing particular; this comes last, if it is worth it.
 
-The [vehicle module](../vehicle/README.md) already handles crew recall and
-station return. The [crew module](../crew/README.md) handles equipment.
+**Replaces in KH:** `move`, `entercar`, `extinguish`, `cool`, `gohome`, `heal`, `install`,
+`lift`, `loadup`, `pickup`, `putincar`, `unloadperson` and the other base commands KH ships.

@@ -1,12 +1,15 @@
-# Dispatch and callouts
+# Dispatch, alarm and callouts (stub, no code yet)
 
-## Planned work
+**Purpose:** callouts, the call board, the alarm menu, alarm chains, call states, call abort and
+the call generator. A callout is a config row. **A unit moves only because a player dispatched
+it**; callouts are only added or improved.
 
-The call board should list active calls, assigned units and travel estimates.
-Players choose which vehicles to dispatch. Opening or updating a call must
-leave vehicles in place until the player issues an order.
+**Planned public surface:** functions `Dispatch::OpenCall`, `CloseCall`, `Calls`, `Assign`,
+`Eta`, `NearestFree`; events `core.call_opened`, `core.call_assigned`, `core.call_closed`;
+commands for the alarm menu. Call state keyed by id, with no fixed number of calls.
 
-## Available today
+**Waits for:** **E3**, **E4** (driving time, nearest by road), **E5**, **E6**; config tables;
+the stations module; an HUD API for the menu; possibly an engine call board.
 
-Call IDs should link assignments, updates and cancellation. Route estimates
-can use the road queries in [utilities](../util/README.md).
+**Replaces in KH:** `FOXCallManager`, `FOXCMUtils`, `FOXBFEEinsatz`, `FOXDemo`,
+`FOXEinsatzAbbruch`, the alarm menus `FOXAlarmMenuFIREA`, `FIREB`, `POL`, `RDA`, `RDB`.

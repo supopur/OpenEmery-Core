@@ -1,12 +1,12 @@
-# Police and traffic
+# Police and traffic (stub, no code yet)
 
-## Planned work
+**Purpose:** patrols, arrests, traffic control (checkpoints, diversions, road blocks), pursuits,
+police dogs, motorway signals.
 
-Patrol, pursuit, arrest, checkpoint and diversion commands should own the
-state of their assignments. Removing a roadblock or cancelling a diversion
-should release the affected traffic.
+**Planned public surface:** commands `OECoreArrest`, `OECoreChase` (on the engine's
+`OEPolice` pursuits), `OECoreCheckpoint`, `OECoreDiversion`, `OECorePatrol`.
 
-## Available today
+**Waits for:** **E4**, **E5**, **E6**. `OEPolice` and E1 are built.
 
-The [traffic advisor](../lights/README.md) currently changes the light pattern
-only. The engine handles yielding to emergency vehicles.
+**Replaces in KH:** `FOXPOL`, `FOXPuma`, `FOXEquipPol`, `VCmdStreife`, `FOXAutobahn`, `arrest`,
+`arrest2`, `Verkehrskontrolle`, `SendDog`, `CallDog`, `hund`, `PCmdUmleitung`, `LZA`.
